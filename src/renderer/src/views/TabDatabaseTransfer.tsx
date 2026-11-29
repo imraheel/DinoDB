@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { TabMeta } from '../context/reducer';
-import { useApp } from '../context/AppState';
+import { useAppDispatch } from '../context/AppState';
 import type {
   DatabaseTransferProgress,
   DatabaseTransferOptions,
@@ -14,7 +14,7 @@ import Button from '../components/ui/Button';
 import Banner from '../components/ui/Banner';
 
 export default function TabDatabaseTransfer({ tab, active }: { tab: TabMeta; active: boolean }) {
-  const { dispatch } = useApp();
+  const dispatch = useAppDispatch();
   const restore = tab.kind === 'database-restore';
   const [progress, setProgress] = useState<DatabaseTransferProgress>({
     tabId: tab.id,

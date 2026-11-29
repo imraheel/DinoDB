@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConnectionConfig } from '../../shared/types';
 import type { ShellProgress } from '../../shared/shell';
-import { runShell, shellBootstrap } from './shell-runner';
+import { OutputTail, runShell, shellBootstrap } from './shell-runner';
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -159,4 +159,17 @@ it('does not launch after startup cancellation and safely quotes database/script
   expect(shellBootstrap('mongodb://localhost/', 'db"name', 'C:\\a"b.js')).toContain(
     'getSiblingDB("db\\"name")'
   );
+});
+
+it('keeps a bounded output tail without trimming on every append', () => {
+  const tail = new OutputTail(10);
+  tail.append('abc');
+  tail.append('def');
+  expect(tail.toString()).toBe('abcdef');
+  expect(tail.truncated).toBe(false);
+  for (let i = 0; i < 100; i++) tail.append(`${i % 10}`);
+  const text = tail.toString();
+  expect(text).toHaveLength(10);
+  expect(text).toBe('0123456789');
+  expect(tail.truncated).toBe(true);
 });

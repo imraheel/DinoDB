@@ -12,6 +12,7 @@ import ConfirmDialog from '../components/dialogs/ConfirmDialog';
 import ManageConnectionsPopup from '../components/connections/ManageConnectionsPopup';
 import PromptDialog from '../components/dialogs/PromptDialog';
 import { colorTagStyle } from '../lib/color-tags';
+import { useWindowDrag } from '../lib/use-window-drag';
 import { ChevronDownIcon, ChevronRightIcon, SearchIcon, XIcon } from 'lucide-react';
 
 interface SidebarProps {
@@ -68,7 +69,7 @@ export default function Sidebar({
   const [error, setError] = useState<string | null>(null);
   const [width, setWidth] = useState(256);
   const [dragging, setDragging] = useState(false);
-  const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  const startDrag = useWindowDrag();
   const [selection, setSelection] = useState<SidebarSelection | null>(null);
   const [menu, setMenu] = useState<SidebarMenu | null>(null);
   const [prompt, setPrompt] = useState<SidebarPrompt | null>(null);
@@ -84,25 +85,17 @@ export default function Sidebar({
 
   function handleResizeMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
     event.preventDefault();
-    dragRef.current = { startX: event.clientX, startWidth: width };
+    const startX = event.clientX;
+    const startWidth = width;
     setDragging(true);
-
-    const handleMouseMove = (moveEvent: MouseEvent) => {
-      const drag = dragRef.current;
-      if (drag === null) return;
-      const next = drag.startWidth + (moveEvent.clientX - drag.startX);
-      setWidth(Math.min(480, Math.max(160, next)));
-    };
-
-    const handleMouseUp = () => {
-      dragRef.current = null;
-      setDragging(false);
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
-    };
-
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    startDrag({
+      cursor: 'col-resize',
+      onMove: (moveEvent) => {
+        const next = startWidth + (moveEvent.clientX - startX);
+        setWidth(Math.min(480, Math.max(160, next)));
+      },
+      onEnd: () => setDragging(false)
+    });
   }
 
   useEffect(() => {
@@ -503,6 +496,12 @@ export default function Sidebar({
         try {
           await window.api.adminSession(connection.id, { kind: 'dropDatabase', database });
           setSelection(null);
+          // The reducer removes these tabs from the UI; also release their backend
+          // processes (utility clients, shells, transfers) in the main process.
+          for (const tab of state.tabs) {
+            if (tab.connectionId !== connection.id || tab.database !== database) continue;
+            void window.api.closeTab(tab.id).catch(() => {});
+          }
           dispatch({ type: 'session/databaseRemoved', connectionId: connection.id, database });
         } catch (err) {
           setError(messageOf(err));
@@ -642,10 +641,7 @@ export default function Sidebar({
                 filter !== '' || !(collapsedConnections[connection.id] ?? false);
               const tint = colorTagStyle(connection.color)?.tint;
               return (
-                <div
-                  key={connection.id}
-                  className={`group px-2 py-1 ${tint ?? ''}`}
-                >
+                <div key={connection.id} className={`group px-2 py-1 ${tint ?? ''}`}>
                   <div
                     className="group/connection"
                     onContextMenu={(event) => openConnectionMenu(event, connection)}

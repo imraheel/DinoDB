@@ -5,16 +5,39 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/ipc';
 import type { MenuAction, MongoExplorerApi, UtilityRequest } from '../shared/ipc';
 
+/**
+ * One ipcRenderer listener per progress channel, shared by every tab that
+ * subscribes. Each shell/transfer tab used to add its own listener, so more
+ * than 10 open tabs triggered MaxListenersExceededWarning. Subscribers still
+ * filter by tabId.
+ */
+function channel<T>(name: string): (callback: (value: T) => void) => () => void {
+  const subscribers = new Set<(value: T) => void>();
+  let attached = false;
+  return (callback) => {
+    subscribers.add(callback);
+    if (!attached) {
+      attached = true;
+      ipcRenderer.on(name, (_event, value: T) => {
+        for (const subscriber of subscribers) subscriber(value);
+      });
+    }
+    return () => {
+      subscribers.delete(callback);
+    };
+  };
+}
+
+const shellProgress = channel<ShellProgress>(IPC.shellProgress);
+const databaseTransferProgress = channel<DatabaseTransferProgress>(IPC.databaseTransferProgress);
+const transferProgress = channel<TransferProgress>(IPC.transferProgress);
+const menuActions = channel<MenuAction>(IPC.menuAction);
+
 const api: MongoExplorerApi = {
   startShell: (tabId, script) => ipcRenderer.invoke(IPC.shellStart, { tabId, script }),
   cancelShell: (id) => ipcRenderer.invoke(IPC.shellCancel, id),
   shellSnapshot: (id) => ipcRenderer.invoke(IPC.shellSnapshot, id),
-  onShellProgress: (callback) => {
-    const handler = (_event: Electron.IpcRendererEvent, progress: ShellProgress) =>
-      callback(progress);
-    ipcRenderer.on(IPC.shellProgress, handler);
-    return () => ipcRenderer.removeListener(IPC.shellProgress, handler);
-  },
+  onShellProgress: shellProgress,
   browseDatabaseTool: (name) => ipcRenderer.invoke(IPC.databaseToolsBrowse, name),
   testDatabaseTools: (paths) => ipcRenderer.invoke(IPC.databaseToolsTest, paths),
   detectDatabaseTools: () => ipcRenderer.invoke(IPC.databaseToolsDetect),
@@ -25,12 +48,7 @@ const api: MongoExplorerApi = {
     ipcRenderer.invoke(IPC.databaseTransferStart, { tabId, options }),
   databaseTransferSnapshot: (id) => ipcRenderer.invoke(IPC.databaseTransferSnapshot, id),
   cancelDatabaseTransfer: (id) => ipcRenderer.invoke(IPC.databaseTransferCancel, id),
-  onDatabaseTransferProgress: (callback) => {
-    const handler = (_event: Electron.IpcRendererEvent, progress: DatabaseTransferProgress) =>
-      callback(progress);
-    ipcRenderer.on(IPC.databaseTransferProgress, handler);
-    return () => ipcRenderer.removeListener(IPC.databaseTransferProgress, handler);
-  },
+  onDatabaseTransferProgress: databaseTransferProgress,
   listConnections: () => ipcRenderer.invoke(IPC.connectionsList),
   saveConnection: (input) => ipcRenderer.invoke(IPC.connectionsSave, input),
   deleteConnection: (id) => ipcRenderer.invoke(IPC.connectionsDelete, id),
@@ -53,19 +71,10 @@ const api: MongoExplorerApi = {
   startTransfer: (tabId, format) => ipcRenderer.invoke(IPC.transferStart, { tabId, format }),
   cancelTransfer: (tabId) => ipcRenderer.invoke(IPC.transferCancel, tabId),
   transferSnapshot: (tabId) => ipcRenderer.invoke(IPC.transferSnapshot, tabId),
-  onTransferProgress: (callback) => {
-    const handler = (_event: Electron.IpcRendererEvent, progress: TransferProgress) =>
-      callback(progress);
-    ipcRenderer.on(IPC.transferProgress, handler);
-    return () => ipcRenderer.removeListener(IPC.transferProgress, handler);
-  },
+  onTransferProgress: transferProgress,
   getSettings: () => ipcRenderer.invoke(IPC.settingsGet),
   saveSettings: (patch) => ipcRenderer.invoke(IPC.settingsSave, patch),
-  onMenuAction: (callback) => {
-    const handler = (_event: Electron.IpcRendererEvent, action: MenuAction) => callback(action);
-    ipcRenderer.on(IPC.menuAction, handler);
-    return () => ipcRenderer.removeListener(IPC.menuAction, handler);
-  }
+  onMenuAction: menuActions
 };
 
 contextBridge.exposeInMainWorld('api', api);

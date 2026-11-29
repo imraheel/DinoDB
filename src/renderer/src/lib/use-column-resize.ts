@@ -1,4 +1,5 @@
 import { useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useWindowDrag } from './use-window-drag';
 
 const MIN_WIDTH = 60;
 const DEFAULT_WIDTH = 160;
@@ -11,6 +12,7 @@ const DEFAULT_WIDTH = 160;
 export function useColumnResize(columns: readonly string[]) {
   const [widths, setWidths] = useState<Record<string, number> | null>(null);
   const headerElements = useRef(new Map<string, HTMLTableCellElement>());
+  const startDrag = useWindowDrag();
 
   // Go back to automatic widths when the set of columns changes (e.g. a new query).
   const columnsKey = columns.join('\u0000');
@@ -47,25 +49,13 @@ export function useColumnResize(columns: readonly string[]) {
     const startWidth = base[column] ?? DEFAULT_WIDTH;
     setWidths(base);
 
-    const previousCursor = document.body.style.cursor;
-    const previousUserSelect = document.body.style.userSelect;
-    document.body.style.cursor = 'col-resize';
-    document.body.style.userSelect = 'none';
-
-    const handleMove = (moveEvent: MouseEvent) => {
-      const next = Math.max(MIN_WIDTH, Math.round(startWidth + moveEvent.clientX - startX));
-      setWidths((previous) => ({ ...previous, [column]: next }));
-    };
-
-    const handleUp = () => {
-      document.body.style.cursor = previousCursor;
-      document.body.style.userSelect = previousUserSelect;
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
-    };
-
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleUp);
+    startDrag({
+      cursor: 'col-resize',
+      onMove: (moveEvent) => {
+        const next = Math.max(MIN_WIDTH, Math.round(startWidth + moveEvent.clientX - startX));
+        setWidths((previous) => ({ ...previous, [column]: next }));
+      }
+    });
   }
 
   const resized = widths !== null;

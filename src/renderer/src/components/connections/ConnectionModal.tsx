@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useApp } from '../../context/AppState';
+import { useAppDispatch } from '../../context/AppState';
 import { messageOf } from '../../lib/errors';
 import { validateConnection } from '../../../../shared/validate';
 import type {
@@ -82,7 +82,7 @@ function toForm(connection: ConnectionConfig | null): FormState {
 }
 
 export default function ConnectionModal({ open, editing, onClose }: ConnectionModalProps) {
-  const { dispatch } = useApp();
+  const dispatch = useAppDispatch();
   const [form, setForm] = useState<FormState>(BLANK_FORM);
   const [errors, setErrors] = useState<string[]>([]);
   const [test, setTest] = useState<TestState>({ status: 'idle' });

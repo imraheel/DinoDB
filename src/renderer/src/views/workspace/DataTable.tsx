@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent
+} from 'react';
 import { formatCell, getColumns } from '../../lib/format';
 import type { SchemaField } from '../../../../shared/types';
 import Button from '../../components/ui/Button';
@@ -93,7 +100,7 @@ function hasModifier(event: MouseEvent | ReactMouseEvent): boolean {
   return hasPrimaryModifier(event);
 }
 
-export default function DataTable({
+function DataTable({
   fields,
   documents,
   truncated,
@@ -108,7 +115,11 @@ export default function DataTable({
   onDelete,
   onRefresh
 }: DataTableProps) {
-  const columns = documents.length > 0 ? getColumns([], documents) : getColumns(fields, []);
+  // getColumns scans every key of every document; only redo it when the data changes.
+  const columns = useMemo(
+    () => (documents.length > 0 ? getColumns([], documents) : getColumns(fields, [])),
+    [documents, fields]
+  );
   const columnResize = useColumnResize(columns);
   const keys = useMemo(
     () => documents.map((document, index) => rowKey(document, index)),
@@ -131,8 +142,8 @@ export default function DataTable({
   }, [documents, keys]);
 
   const selectedDocs = useMemo(
-    () => documents.filter((document, index) => selectedKeys.has(rowKey(document, index))),
-    [documents, selectedKeys]
+    () => documents.filter((_document, index) => selectedKeys.has(keys[index])),
+    [documents, keys, selectedKeys]
   );
   const singleSelectedDoc = selectedDocs.length === 1 ? selectedDocs[0] : null;
   const canMutate = !readOnly;
@@ -293,7 +304,7 @@ export default function DataTable({
   function openRowMenu(event: ReactMouseEvent, document: unknown, index: number) {
     event.preventDefault();
     event.stopPropagation();
-    const key = rowKey(document, index);
+    const key = keys[index];
     if (!selectedKeys.has(key)) selectOnly(key);
     else anchorKeyRef.current = key;
     const target = event.target as HTMLElement;
@@ -326,7 +337,7 @@ export default function DataTable({
   const menuDoc = menu?.doc ?? null;
   const menuColumn = menu?.column ?? null;
   const menuDocIndex = menuDoc !== null ? documents.indexOf(menuDoc) : -1;
-  const menuDocKey = menuDoc !== null && menuDocIndex !== -1 ? rowKey(menuDoc, menuDocIndex) : null;
+  const menuDocKey = menuDoc !== null && menuDocIndex !== -1 ? keys[menuDocIndex] : null;
   const menuInSelection = menuDocKey !== null && selectedKeys.has(menuDocKey);
   const multiCount = menuInSelection ? selectedDocs.length : menuDoc !== null ? 1 : 0;
   const isMulti = multiCount > 1;
@@ -395,7 +406,9 @@ export default function DataTable({
         ) : (
           <table
             className={`${columnResize.resized ? 'table-fixed' : 'w-full'} text-[length:var(--dt-font-size,12px)] [font-family:var(--font-code,ui-monospace)]`}
-            style={columnResize.tableWidth !== null ? { width: columnResize.tableWidth } : undefined}
+            style={
+              columnResize.tableWidth !== null ? { width: columnResize.tableWidth } : undefined
+            }
           >
             {columnResize.resized ? (
               <colgroup>
@@ -425,7 +438,7 @@ export default function DataTable({
             </thead>
             <tbody>
               {documents.map((document, index) => {
-                const key = rowKey(document, index);
+                const key = keys[index];
                 const selected = selectedKeys.has(key);
                 const cellSelectedRow = selectedCell !== null && selectedCell.key === key;
                 return (
@@ -557,3 +570,7 @@ export default function DataTable({
     </div>
   );
 }
+
+// Memoized: hidden tabs and unrelated state changes (e.g. typing in the query
+// editor) must not re-render up to 1000 rows. Callers pass stable callbacks.
+export default memo(DataTable);

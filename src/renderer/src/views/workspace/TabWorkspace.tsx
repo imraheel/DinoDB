@@ -21,11 +21,15 @@ import ConfirmDialog from '../../components/dialogs/ConfirmDialog';
 import DocumentModal from '../../components/dialogs/DocumentModal';
 import QueryBar from './QueryBar';
 import ResultCard from './ResultCard';
+import { useStableCallback } from '../../lib/use-stable-callback';
 
 interface TabWorkspaceProps {
   tab: TabMeta;
   active: boolean;
 }
+
+/** Shared empty result, so a tab without results passes a stable array to DataTable. */
+const NO_DOCUMENTS: unknown[] = [];
 
 function idTarget(document: unknown): unknown {
   if (document === null || typeof document !== 'object' || Array.isArray(document)) {
@@ -75,6 +79,30 @@ export default function TabWorkspace({ tab, active }: TabWorkspaceProps) {
   const [viewText, setViewText] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ targets: unknown[] } | null>(null);
   const ranRef = useRef<string | null>(null);
+
+  // Stable handlers keep the memoized DataTable from re-rendering whenever this
+  // component does (for example on every keystroke in any tab's query editor).
+  const handleExport = useStableCallback((documents?: unknown[]) => {
+    const read = data?.exportRead;
+    if (documents === undefined && read === undefined) return;
+    void openTransfer(
+      dispatch,
+      { ...tab, collection: read?.collection ?? tab.collection },
+      'export',
+      documents === undefined ? read?.source : { kind: 'selected', documents }
+    ).catch((err: unknown) =>
+      dispatch({ type: 'tab/errored', tabId: tab.id, error: messageOf(err) })
+    );
+  });
+  const handleInsert = useStableCallback(() => setInsertText('{}'));
+  const handleView = useStableCallback((document: unknown) => setViewText(toShellJson(document)));
+  const handleEdit = useStableCallback((document: unknown) =>
+    setEdit({ text: toShellJson(document), target: idTarget(document) })
+  );
+  const handleDelete = useStableCallback((docs: unknown[]) =>
+    setPendingDelete({ targets: docs.map((document) => idTarget(document)) })
+  );
+  const handleRefresh = useStableCallback(() => refresh());
 
   async function parseQuery(text: string) {
     dispatch({ type: 'tab/loading', tabId: tab.id, loading: true });
@@ -598,33 +626,18 @@ export default function TabWorkspace({ tab, active }: TabWorkspaceProps) {
         ) : (
           <DataTable
             fields={data.fields}
-            documents={data.findResults?.documents ?? []}
+            documents={data.findResults?.documents ?? NO_DOCUMENTS}
             truncated={data.findResults?.truncated ?? false}
             loading={data.loading}
             readOnly={false}
             active={active}
             canExportQuery={data.exportRead !== undefined}
-            onExport={(documents) => {
-              const read = data.exportRead;
-              if (documents === undefined && read === undefined) return;
-              void openTransfer(
-                dispatch,
-                { ...tab, collection: read?.collection ?? tab.collection },
-                'export',
-                documents === undefined ? read?.source : { kind: 'selected', documents }
-              ).catch((err: unknown) =>
-                dispatch({ type: 'tab/errored', tabId: tab.id, error: messageOf(err) })
-              );
-            }}
-            onInsert={() => setInsertText('{}')}
-            onView={(document) => setViewText(toShellJson(document))}
-            onEdit={(document) =>
-              setEdit({ text: toShellJson(document), target: idTarget(document) })
-            }
-            onDelete={(docs) =>
-              setPendingDelete({ targets: docs.map((document) => idTarget(document)) })
-            }
-            onRefresh={refresh}
+            onExport={handleExport}
+            onInsert={handleInsert}
+            onView={handleView}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            onRefresh={handleRefresh}
           />
         )}
       </div>

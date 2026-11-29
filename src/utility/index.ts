@@ -15,6 +15,9 @@ if (!rawParentPort) {
 const parentPort = rawParentPort as UtilityParentPort;
 
 let client: MongoClient | null = null;
+// One process serves every tab on a connection, so requests run concurrently;
+// each gets an AbortController so a closed tab can stop only its own work.
+const inFlight = new Map<number, AbortController>();
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -44,11 +47,15 @@ async function handleRequest(
     parentPort.postMessage({ kind: 'response', id, ok: false, error: 'not connected' });
     return;
   }
+  const controller = new AbortController();
+  inFlight.set(id, controller);
   try {
-    const result = await executeRequest({ client }, request, maxTimeMs);
+    const result = await executeRequest({ client, signal: controller.signal }, request, maxTimeMs);
     parentPort.postMessage({ kind: 'response', id, ok: true, result });
   } catch (error) {
     parentPort.postMessage({ kind: 'response', id, ok: false, error: messageOf(error) });
+  } finally {
+    inFlight.delete(id);
   }
 }
 
@@ -61,6 +68,10 @@ async function handleMessage(data: unknown): Promise<void> {
   }
   if (message.kind === 'request') {
     await handleRequest(message.id, message.request, message.maxTimeMs);
+    return;
+  }
+  if (message.kind === 'cancel') {
+    inFlight.get(message.id)?.abort(new Error('Operation cancelled'));
   }
 }
 

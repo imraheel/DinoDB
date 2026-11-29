@@ -16,6 +16,7 @@ import { pageSkip } from '../../lib/pagination';
 import { queryAtOffset } from '../../lib/shell-query';
 import Button from '../../components/ui/Button';
 import { BASE_INPUT_CLASS, FRAME_CLASS } from '../../components/ui/Input';
+import { useWindowDrag } from '../../lib/use-window-drag';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -35,6 +36,7 @@ interface QueryBarProps {
   onLastPage(text: string): void;
 }
 
+const TEXT_SYNC_DELAY_MS = 250;
 const NUMBER_INPUT_CLASS = `${BASE_INPUT_CLASS} w-20 font-mono text-xs`;
 const LABEL_CLASS = 'text-xs text-label-secondary';
 
@@ -52,18 +54,39 @@ export default function QueryBar({
   const { state, dispatch } = useApp();
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  // The Monaco editor is the source of truth for the query text; app state keeps
+  // a copy. Updating state on every keystroke re-rendered the whole app, so the
+  // copy is written TEXT_SYNC_DELAY_MS after typing stops, and immediately on
+  // blur, run and unmount. Runs always read the editor (activeQueryText).
+  const pendingTextRef = useRef<{ text: string; timer: ReturnType<typeof setTimeout> } | null>(
+    null
+  );
+  const flushRef = useRef<() => void>(() => {});
+  flushRef.current = () => {
+    const pending = pendingTextRef.current;
+    if (pending === null) return;
+    clearTimeout(pending.timer);
+    pendingTextRef.current = null;
+    dispatch({ type: 'tab/query', tabId: tab.id, patch: { text: pending.text } });
+  };
   const changeRef = useRef<(text: string) => void>(() => {});
-  changeRef.current = (text: string) =>
-    dispatch({ type: 'tab/query', tabId: tab.id, patch: { text } });
+  changeRef.current = (text: string) => {
+    if (pendingTextRef.current !== null) clearTimeout(pendingTextRef.current.timer);
+    pendingTextRef.current = {
+      text,
+      timer: setTimeout(() => flushRef.current(), TEXT_SYNC_DELAY_MS)
+    };
+  };
   const textRef = useRef(query.text);
   textRef.current = query.text;
   const runRef = useRef(onRun);
   runRef.current = onRun;
   const [editorHeight, setEditorHeight] = useState(192);
   const [dragging, setDragging] = useState(false);
-  const dragRef = useRef<{ startY: number; startHeight: number } | null>(null);
+  const startDrag = useWindowDrag();
 
   function activeQueryText(): string {
+    flushRef.current();
     const editor = editorRef.current;
     if (editor === null) return textRef.current;
     const model = editor.getModel();
@@ -80,25 +103,17 @@ export default function QueryBar({
 
   function handleResizeMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
     event.preventDefault();
-    dragRef.current = { startY: event.clientY, startHeight: editorHeight };
+    const startY = event.clientY;
+    const startHeight = editorHeight;
     setDragging(true);
-
-    const handleMouseMove = (moveEvent: MouseEvent) => {
-      const drag = dragRef.current;
-      if (drag === null) return;
-      const next = drag.startHeight + (moveEvent.clientY - drag.startY);
-      setEditorHeight(Math.min(600, Math.max(96, next)));
-    };
-
-    const handleMouseUp = () => {
-      dragRef.current = null;
-      setDragging(false);
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
-    };
-
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    startDrag({
+      cursor: 'row-resize',
+      onMove: (moveEvent) => {
+        const next = startHeight + (moveEvent.clientY - startY);
+        setEditorHeight(Math.min(600, Math.max(96, next)));
+      },
+      onEnd: () => setDragging(false)
+    });
   }
 
   function patch(partial: Partial<QueryInput>) {
@@ -147,6 +162,7 @@ export default function QueryBar({
     const subscription = editor.onDidChangeModelContent(() => {
       changeRef.current(editor.getValue());
     });
+    const blurSubscription = editor.onDidBlurEditorText(() => flushRef.current());
     const runSubscription = editor.onKeyDown((event) => {
       if (event.equals(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter)) {
         event.preventDefault();
@@ -155,7 +171,9 @@ export default function QueryBar({
       }
     });
     return () => {
+      flushRef.current();
       subscription.dispose();
+      blurSubscription.dispose();
       runSubscription.dispose();
       shortcuts.dispose();
       editorRef.current = null;

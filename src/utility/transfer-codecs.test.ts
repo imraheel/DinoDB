@@ -268,3 +268,41 @@ describe('CSV formula injection', () => {
     expect(doc.b).toBe("'plain");
   });
 });
+
+describe('large-file readers', () => {
+  it('parses JSON identically for any chunk size, including escapes and brackets in strings', async () => {
+    const docs = [
+      { a: 'x "quoted" {not} [an] array \\ backslash', b: [1, { c: '}' }] },
+      { emoji: '😀 ünïcode', nested: { deep: { deeper: '"]' } } },
+      { long: 'z'.repeat(5000) }
+    ];
+    const text = `[\n${docs.map((doc) => JSON.stringify(doc)).join(',\n')}\n]`;
+    for (const size of [1, 2, 3, 7, 64, 100000]) {
+      const parsed = await collect(jsonDocuments(chunks(text, size), false));
+      expect(
+        parsed.map((doc) => ({ ...doc })),
+        `chunk size ${size}`
+      ).toEqual(docs);
+    }
+  });
+
+  it('reads BSON documents that straddle the 1 MiB read blocks', async () => {
+    const docs = [0, 1, 2, 3].map((i) => ({ i, payload: 'p'.repeat(700 * 1024) }));
+    const path = await file(Buffer.concat(docs.map((doc) => Buffer.from(BSON.serialize(doc)))));
+    let lastBytes = 0;
+    const read = await collect(
+      readDocuments(path, 'bson', (bytes) => (lastBytes = bytes), new AbortController().signal)
+    );
+    expect(read.map((doc) => Number(doc.i))).toEqual([0, 1, 2, 3]);
+    expect(read.every((doc) => doc.payload.length === 700 * 1024)).toBe(true);
+    expect(lastBytes).toBeGreaterThan(4 * 700 * 1024);
+  });
+
+  it('reports a truncated BSON document', async () => {
+    const bytes = Buffer.from(BSON.serialize({ a: 1 }));
+    const path = await file(bytes.subarray(0, bytes.length - 2));
+    await expect(
+      collect(readDocuments(path, 'bson', () => {}, new AbortController().signal))
+    ).rejects.toThrow(/Truncated BSON document/);
+  });
+});

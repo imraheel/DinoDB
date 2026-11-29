@@ -145,6 +145,30 @@ describe('utility-client', () => {
     client.dispose();
   });
 
+  it('asks the child to cancel a timed-out or aborted request', async () => {
+    const harness = makeHarness();
+    const { client, proc } = await startedClient(harness);
+    await expect(
+      client.request({ kind: 'listDatabases' }, { timeoutMs: 5, maxTimeMs: 5 })
+    ).rejects.toThrow('timed out');
+    expect(proc.posted.at(-1)).toEqual({ kind: 'cancel', id: 1 });
+
+    const controller = new AbortController();
+    const pending = client.request(
+      { kind: 'listDatabases' },
+      { timeoutMs: 5000, maxTimeMs: 5000, signal: controller.signal }
+    );
+    controller.abort();
+    await expect(pending).rejects.toThrow('Operation cancelled');
+    expect(proc.posted.at(-1)).toEqual({ kind: 'cancel', id: 2 });
+    await expect(
+      client.request(
+        { kind: 'listDatabases' },
+        { timeoutMs: 5000, maxTimeMs: 5000, signal: controller.signal }
+      )
+    ).rejects.toThrow('Operation cancelled');
+  });
+
   it('fails pending requests when the child exits', async () => {
     const harness = makeHarness();
     const { client, proc } = await startedClient(harness);

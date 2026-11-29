@@ -9,6 +9,7 @@ import { shellActive, type ShellProgress } from '../../../shared/shell';
 import Button from '../components/ui/Button';
 import Banner from '../components/ui/Banner';
 import { FRAME_CLASS } from '../components/ui/Input';
+import { useWindowDrag } from '../lib/use-window-drag';
 
 export default function TabShell({ tab, active }: { tab: TabMeta; active: boolean }) {
   const { state } = useApp();
@@ -27,6 +28,7 @@ export default function TabShell({ tab, active }: { tab: TabMeta; active: boolea
   const output = useRef<HTMLPreElement>(null);
   const [editorHeight, setEditorHeight] = useState(240);
   const [resizing, setResizing] = useState(false);
+  const startDrag = useWindowDrag();
   const busy = submitting || shellActive(progress.state);
   async function run() {
     if (busy) return;
@@ -47,20 +49,14 @@ export default function TabShell({ tab, active }: { tab: TabMeta; active: boolea
     const startY = event.clientY;
     const startHeight = editorHeight;
     setResizing(true);
-
-    const handleMouseMove = (moveEvent: MouseEvent) => {
-      const next = startHeight + (moveEvent.clientY - startY);
-      setEditorHeight(Math.min(600, Math.max(96, next)));
-    };
-
-    const handleMouseUp = () => {
-      setResizing(false);
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
-    };
-
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    startDrag({
+      cursor: 'row-resize',
+      onMove: (moveEvent) => {
+        const next = startHeight + (moveEvent.clientY - startY);
+        setEditorHeight(Math.min(600, Math.max(96, next)));
+      },
+      onEnd: () => setResizing(false)
+    });
   }
   useEffect(() => {
     let alive = true;

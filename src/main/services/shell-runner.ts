@@ -6,7 +6,7 @@ import { buildMongoUri } from '../../shared/mongo-uri';
 import type { ConnectionConfig } from '../../shared/types';
 import type { ShellProgress } from '../../shared/shell';
 import { terminateTool } from '../../shared/tool-process';
-import { redactToolOutput } from '../../utility/database-tool-command';
+import { createToolOutputRedactor, redactToolOutput } from '../../utility/database-tool-command';
 import { ToolLogDecoder } from '../../utility/database-tool-progress';
 
 export interface ShellRun {
@@ -17,6 +17,41 @@ export interface ShellRun {
   script: string;
   tempRoot: string;
   timeoutMs: number;
+}
+
+/** Console output kept for the renderer (UTF-16 code units). */
+export const SHELL_OUTPUT_LIMIT = 64000;
+
+/**
+ * Bounded console tail. Appending is O(line length): chunks are only joined
+ * and trimmed once they reach twice the limit, instead of slicing the whole
+ * buffer for every line.
+ */
+export class OutputTail {
+  private chunks: string[] = [];
+  private length = 0;
+  truncated = false;
+
+  constructor(private readonly limit = SHELL_OUTPUT_LIMIT) {}
+
+  append(text: string): void {
+    this.chunks.push(text);
+    this.length += text.length;
+    if (this.length > this.limit * 2) this.compact();
+  }
+
+  private compact(): void {
+    const joined = this.chunks.join('');
+    const tail = joined.length > this.limit ? joined.slice(-this.limit) : joined;
+    if (tail.length < joined.length) this.truncated = true;
+    this.chunks = [tail];
+    this.length = tail.length;
+  }
+
+  toString(): string {
+    this.compact();
+    return this.chunks[0] ?? '';
+  }
 }
 
 /** Credentials stay in a private file, never in process arguments. */
@@ -43,19 +78,34 @@ export async function runShell(
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let force: ReturnType<typeof setTimeout> | undefined;
   let timedOut = false;
-  const emit = () => send({ ...progress, elapsedMs: Date.now() - start });
-  const heartbeat = setInterval(emit, 200);
-  const append = (line: string) => {
-    progress.output += `${redactToolOutput(line, job.connection, uri)}\n`;
-    // Bounded UTF-16 console tail; no HTML/ANSI interpretation in the renderer.
-    if (progress.output.length > 64000) {
-      progress.output = progress.output.slice(-64000);
-      progress.truncated = true;
+  // Output is kept as a bounded tail and only materialised when sent. Updates
+  // go out when output changed (at most every 200ms) and otherwise once a
+  // second so the elapsed time keeps ticking. No HTML/ANSI interpretation
+  // happens in the renderer.
+  const tail = new OutputTail();
+  let outputDirty = false;
+  let lastEmit = 0;
+  const emit = () => {
+    if (outputDirty) {
+      progress.output = tail.toString();
+      progress.truncated = tail.truncated;
+      outputDirty = false;
     }
+    lastEmit = Date.now();
+    send({ ...progress, elapsedMs: lastEmit - start });
+  };
+  const heartbeat = setInterval(() => {
+    if (outputDirty || Date.now() - lastEmit >= 1000) emit();
+  }, 200);
+  let redact = createToolOutputRedactor(job.connection, '');
+  const append = (line: string) => {
+    tail.append(`${redact(line)}\n`);
+    outputDirty = true;
   };
   try {
     signal.throwIfAborted();
     uri = buildMongoUri(job.connection);
+    redact = createToolOutputRedactor(job.connection, uri);
     dir = await mkdtemp(join(job.tempRoot, shellTempPrefix()));
     await chmod(dir, 0o700);
     const script = join(dir, 'script.js');
