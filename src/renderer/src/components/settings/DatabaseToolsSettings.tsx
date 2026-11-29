@@ -38,10 +38,7 @@ export default function DatabaseToolsSettings({
   async function browse(name: DatabaseToolName) {
     try {
       const selected = await window.api.browseDatabaseTool(name);
-      if (selected)
-        onChange(
-          name === 'mongodump' ? { mongodumpPath: selected } : { mongorestorePath: selected }
-        );
+      if (selected) onChange({ [`${name}Path`]: selected });
     } catch (err) {
       setError(messageOf(err));
     }
@@ -61,9 +58,9 @@ export default function DatabaseToolsSettings({
       <div>
         <h3 className="text-ui font-semibold text-label">MongoDB Database Tools</h3>
         <p className="mt-2 text-xs text-label-secondary">
-          Use bundled tools automatically or select executables. Database Tools 100.3.0 or later and
-          Mongosh 2.0.0 or later are required. Installed tools are used when a bundled tool is
-          unavailable. Changes take effect after saving Preferences.
+          Use bundled tools automatically or choose executables with Browse…. Database Tools 100.3.0
+          or later and Mongosh 2.0.0 or later are required. Installed tools are used when a bundled
+          tool is unavailable. Changes take effect after saving Preferences.
         </p>
       </div>
       {(['mongodump', 'mongorestore', 'mongosh'] as const).map((name) => {
@@ -78,8 +75,9 @@ export default function DatabaseToolsSettings({
               id={`tool-${name}`}
               value={paths[key]}
               placeholder="Automatic detection"
-              disabled={testing}
-              onChange={(event) => onChange({ [key]: event.target.value })}
+              // Read-only: the main process only runs executables picked with Browse….
+              readOnly
+              title={paths[key] || 'Automatic detection'}
               className="w-full"
             />
             <div className="flex gap-2">

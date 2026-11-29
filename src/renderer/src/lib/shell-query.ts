@@ -1,4 +1,5 @@
 import { messageOf } from './errors';
+import { parseShellLiteral, ShellLiteralSyntaxError } from './shell-literal';
 
 export const QUERY_METHODS = [
   'find',
@@ -339,28 +340,15 @@ function expectArgs(args: string[], min: number, max: number, usage: string): vo
   if (args.length < min || args.length > max) throw new Error(usage);
 }
 
-function objectIdStub(value: unknown): { $oid: string } {
-  return { $oid: String(value) };
-}
-
-function isoDateStub(value: unknown): { $date: string } {
-  const date = new Date(value as string | number);
-  if (Number.isNaN(date.getTime())) throw new Error('Invalid date in ISODate(...)');
-  return { $date: date.toISOString() };
-}
-
 function evaluate(expr: string): unknown {
   const src = expr.trim();
   if (src === '') return undefined;
-  let factory: (objectId: typeof objectIdStub, isoDate: typeof isoDateStub) => unknown;
   try {
-    factory = new Function('ObjectId', 'ISODate', `return (\n${src}\n);`) as typeof factory;
+    return parseShellLiteral(src);
   } catch (err) {
-    throw new Error(`Invalid query expression: ${messageOf(err)}`);
-  }
-  try {
-    return factory(objectIdStub, isoDateStub);
-  } catch (err) {
+    if (err instanceof ShellLiteralSyntaxError) {
+      throw new Error(`Invalid query expression: ${err.message}`);
+    }
     const short = src.length > 80 ? `${src.slice(0, 80)}…` : src;
     throw new Error(`Cannot evaluate \`${short}\`: ${messageOf(err)}`);
   }
@@ -383,7 +371,15 @@ function toEjson(value: unknown): unknown {
   if (Array.isArray(value)) return value.map((item) => toEjson(item));
   if (value !== null && typeof value === 'object') {
     const out: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value)) out[key] = toEjson(item);
+    for (const [key, item] of Object.entries(value)) {
+      // defineProperty keeps a "__proto__" key as data instead of a prototype change.
+      Object.defineProperty(out, key, {
+        value: toEjson(item),
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
+    }
     return out;
   }
   return value;

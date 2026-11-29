@@ -52,14 +52,39 @@ export function simpleJsonText(document: Document): string {
   return JSON.stringify(simpleValue(document));
 }
 
+/*
+ * Spreadsheet apps run cells starting with = + - @ (or tab/CR) as formulas, so
+ * a hostile document value could execute when an export is opened in Excel.
+ * Text cells like that are prefixed with a single quote, the usual
+ * neutralisation. Cells that already start with quotes before such a
+ * character get one more quote, so `unescapeCsvFormula` is an exact inverse
+ * and export → import round trips are lossless. Real numbers (e.g. -5) are
+ * not text and are left alone.
+ */
+const FORMULA_TEXT = /^'*[=+\-@\t\r]/;
+
+/** Plain numbers (e.g. "-5", "+1.5e3") cannot be formulas and stay numeric in spreadsheets. */
+const NUMERIC_TEXT = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+export function escapeCsvFormula(text: string): string {
+  return FORMULA_TEXT.test(text) && !NUMERIC_TEXT.test(text) ? `'${text}` : text;
+}
+
+export function unescapeCsvFormula(text: string): string {
+  if (!text.startsWith("'")) return text;
+  const inner = text.slice(1);
+  return FORMULA_TEXT.test(inner) && !NUMERIC_TEXT.test(inner) ? inner : text;
+}
+
 export function csvCell(value: unknown): string {
   const plain = simpleValue(value);
-  const text =
+  const raw =
     plain === undefined
       ? ''
       : plain !== null && typeof plain === 'object'
         ? JSON.stringify(plain)
         : String(plain);
+  const text = typeof plain === 'string' ? escapeCsvFormula(raw) : raw;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
@@ -266,7 +291,7 @@ export async function* readDocuments(
         if (row.some((header) => header.trim() === '') || new Set(row).size !== row.length) {
           throw new Error('CSV headers must be nonempty and unique.');
         }
-        headers = row;
+        headers = row.map(unescapeCsvFormula);
         continue;
       }
       if (row.length !== headers.length)
@@ -275,7 +300,8 @@ export async function* readDocuments(
         );
       const document: Document = Object.create(null);
       const names = headers;
-      row.forEach((cell, index) => {
+      row.forEach((rawCell, index) => {
+        const cell = unescapeCsvFormula(rawCell);
         const trimmed = cell.trim();
         let value: unknown = cell;
         if (trimmed.startsWith('{') || trimmed.startsWith('[')) {

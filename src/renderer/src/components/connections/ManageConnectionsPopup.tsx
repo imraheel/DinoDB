@@ -151,10 +151,18 @@ export default function ManageConnectionsPopup({
 
   async function handleDuplicate(connection: ConnectionConfig) {
     try {
-      const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...input } = connection;
+      const {
+        id: _id,
+        createdAt: _createdAt,
+        updatedAt: _updatedAt,
+        hasPassword: _hasPassword,
+        ...input
+      } = connection;
       const saved = await window.api.saveConnection({
         ...input,
-        name: connection.name + ' copy'
+        name: connection.name + ' copy',
+        // The renderer does not have the saved password; copy it in the main process.
+        passwordFrom: connection.id
       });
       dispatch({ type: 'connections/upserted', connection: saved });
       setSelectedId(saved.id);

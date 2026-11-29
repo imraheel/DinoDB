@@ -1,21 +1,28 @@
-import { ipcMain } from 'electron';
+import { handleIpc } from './guard';
 import { IPC } from '../../shared/ipc';
 import type { ConnectionInput } from '../../shared/types';
 import { validateConnection } from '../../shared/validate';
-import { deleteConnection, listConnections, saveConnection } from '../db/connections.repo';
+import {
+  deleteConnection,
+  listConnections,
+  resolveConnectionInput,
+  saveConnection,
+  toPublicConnection
+} from '../db/connections.repo';
 import { testConnection } from '../services/test-connection';
 import type { IpcDeps } from './index';
 
 export function registerConnectionsIpc(deps: IpcDeps): void {
-  ipcMain.handle(IPC.connectionsList, () => listConnections(deps.db()));
+  // Saved passwords never leave the main process; see toPublicConnection.
+  handleIpc(IPC.connectionsList, () => listConnections(deps.db()).map(toPublicConnection));
 
-  ipcMain.handle(IPC.connectionsSave, (_event, input: ConnectionInput) => {
+  handleIpc(IPC.connectionsSave, (_event, input: ConnectionInput) => {
     const errors = validateConnection(input);
     if (errors.length > 0) throw new Error(errors.join('; '));
-    return saveConnection(deps.db(), input);
+    return toPublicConnection(saveConnection(deps.db(), input));
   });
 
-  ipcMain.handle(IPC.connectionsDelete, (_event, id: string) => {
+  handleIpc(IPC.connectionsDelete, (_event, id: string) => {
     deleteConnection(deps.db(), id);
     deps.shells.closeForConnection(id);
     deps.transfers.closeForConnection(id);
@@ -24,7 +31,7 @@ export function registerConnectionsIpc(deps: IpcDeps): void {
     deps.tabs.closeForConnection(id);
   });
 
-  ipcMain.handle(IPC.connectionsTest, (_event, input: ConnectionInput) =>
-    testConnection(input, deps.utilityDeps)
+  handleIpc(IPC.connectionsTest, (_event, input: ConnectionInput) =>
+    testConnection(resolveConnectionInput(deps.db(), input), deps.utilityDeps)
   );
 }

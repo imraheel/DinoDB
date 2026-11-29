@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { mkdtemp, writeFile, rm, chmod } from 'node:fs/promises';
+import { shellTempPrefix } from './secret-dir-sweep';
 import { join } from 'node:path';
 import { buildMongoUri } from '../../shared/mongo-uri';
 import type { ConnectionConfig } from '../../shared/types';
@@ -55,7 +56,7 @@ export async function runShell(
   try {
     signal.throwIfAborted();
     uri = buildMongoUri(job.connection);
-    dir = await mkdtemp(join(job.tempRoot, 'dinodb-shell-'));
+    dir = await mkdtemp(join(job.tempRoot, shellTempPrefix()));
     await chmod(dir, 0o700);
     const script = join(dir, 'script.js');
     const bootstrap = join(dir, 'bootstrap.js');
@@ -74,6 +75,11 @@ export async function runShell(
         ...process.env,
         NO_COLOR: '1',
         TERM: 'dumb',
+        // Turns mongosh telemetry off. Despite the name, mongosh's
+        // `forceDisableTelemetry` getter honours this variable (verified in the
+        // bundled mongosh 2.5.10; `DO_NOT_TRACK` is not read). Re-check when
+        // upgrading mongosh. Calling disableTelemetry() instead would change
+        // the user's global mongosh config.
         MONGOSH_FORCE_DISABLE_TELEMETRY_FOR_TESTING: '1'
       }
     });

@@ -14,8 +14,9 @@ export async function testConnection(
 ): Promise<TestConnectionResult> {
   const errors = validateConnection(input);
   if (errors.length > 0) return { ok: false, error: errors.join('; ') };
+  const { passwordFrom: _passwordFrom, ...fields } = input;
   const connection: ConnectionConfig = {
-    ...input,
+    ...fields,
     id: 'connection-test',
     createdAt: 0,
     updatedAt: 0,

@@ -3,15 +3,18 @@ import { ShellsManager } from './services/shells-manager';
 import { probeExecutable } from './services/database-tools';
 import { DatabaseTools } from './services/database-tools';
 import { DatabaseTransfersManager } from './services/database-transfers-manager';
-import { app, BrowserWindow, nativeTheme } from 'electron';
+import { app, BrowserWindow, nativeTheme, safeStorage, session } from 'electron';
 import * as path from 'node:path';
-import { getConnection } from './db/connections.repo';
+import { getConnection, migrateConnectionSecrets } from './db/connections.repo';
+import { configureSecretStorage } from './db/secret-codec';
 import { closeDb, getDb } from './db/database';
 import { getSettings } from './db/settings.repo';
 import { registerAllIpc } from './ipc';
 import { createUtilityDeps } from './services/fork';
 import { SessionManager } from './services/sessions-manager';
 import { TabManager } from './services/tabs-manager';
+import { ToolPathApprovals } from './services/tool-path-approvals';
+import { sweepStaleSecretDirs } from './services/secret-dir-sweep';
 import { createApplicationMenu } from './menu';
 import { createMainWindow } from './window';
 
@@ -23,8 +26,33 @@ app.on('web-contents-created', (_event, contents) => {
   contents.on('will-redirect', (event) => event.preventDefault());
 });
 
+// The UI only needs clipboard writes (copy cell, name, URL); deny camera,
+// microphone, notifications, geolocation, etc.
+const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write']);
+
+function restrictPermissions(): void {
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) => {
+    callback(ALLOWED_PERMISSIONS.has(permission));
+  });
+  session.defaultSession.setPermissionCheckHandler((_contents, permission) =>
+    ALLOWED_PERMISSIONS.has(permission)
+  );
+}
+
 app.whenReady().then(() => {
+  restrictPermissions();
+  configureSecretStorage(safeStorage);
+  // Delete credential temp folders left behind by crashed DinoDB processes.
+  void sweepStaleSecretDirs({
+    tempRoot: app.getPath('temp'),
+    jobsRoot: path.join(app.getPath('userData'), 'database-tool-jobs')
+  }).catch(() => {});
   const db = getDb(path.join(app.getPath('userData'), 'dinodb.db'));
+  try {
+    migrateConnectionSecrets(db);
+  } catch (error) {
+    console.warn('DinoDB: could not encrypt saved connection secrets', error);
+  }
   const utilityDeps = createUtilityDeps();
   const sessions = new SessionManager(utilityDeps, (id) => getConnection(db, id));
   const tabs = new TabManager(utilityDeps);
@@ -57,6 +85,9 @@ app.whenReady().then(() => {
     (id) => getConnection(db, id),
     (id, database) => transfers.hasActiveImport(id, database)
   );
+  const toolPaths = new ToolPathApprovals();
+  // Paths saved earlier were chosen by the user; keep accepting them.
+  toolPaths.approveAll(getSettings(db));
   registerAllIpc({
     db: () => db,
     sessions,
@@ -65,6 +96,7 @@ app.whenReady().then(() => {
     shells,
     databaseTools,
     databaseTransfers,
+    toolPaths,
     utilityDeps
   });
   const settings = getSettings(db);

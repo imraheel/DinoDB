@@ -6,6 +6,8 @@ import { BSON } from 'mongodb';
 import {
   csvCell,
   csvRows,
+  escapeCsvFormula,
+  unescapeCsvFormula,
   jsonDocuments,
   jsonText,
   simpleJsonText,
@@ -231,5 +233,38 @@ describe('readable BSON values', () => {
     ]);
     await expect(collect(jsonDocuments(chunks('[{},]'), false))).rejects.toThrow();
     await expect(collect(jsonDocuments(chunks('[null]'), false))).rejects.toThrow();
+  });
+});
+
+describe('CSV formula injection', () => {
+  it('neutralises text cells that spreadsheets would run as formulas', () => {
+    expect(csvCell('=HYPERLINK("http://evil","x")')).toBe(`"'=HYPERLINK(""http://evil"",""x"")"`);
+    expect(csvCell('+cmd')).toBe("'+cmd");
+    expect(csvCell('-2+3')).toBe("'-2+3");
+    expect(csvCell('@SUM(A1)')).toBe("'@SUM(A1)");
+    expect(csvCell('\tx')).toBe("'\tx");
+  });
+
+  it('leaves numbers, numeric text and ordinary text alone', () => {
+    expect(csvCell(-5)).toBe('-5');
+    expect(csvCell('-5')).toBe('-5');
+    expect(csvCell('+1.5e3')).toBe('+1.5e3');
+    expect(csvCell(BSON.Long.fromString('-9223372036854775808'))).toBe('-9223372036854775808');
+    expect(csvCell('hello')).toBe('hello');
+    expect(csvCell("it's")).toBe("it's");
+  });
+
+  it('round-trips every string exactly', () => {
+    const samples = ['=1+1', "'=1+1", "''=x", "'plain", "'", '-', '-5', '@', 'a=b', '', "'-5"];
+    for (const text of samples) {
+      expect(unescapeCsvFormula(escapeCsvFormula(text)), text).toBe(text);
+    }
+  });
+
+  it('restores escaped cells and headers on CSV import', async () => {
+    const path = await file(`${csvCell('=h')},b\n${csvCell('=1+1')},${csvCell("'plain")}\n`);
+    const [doc] = await collect(readDocuments(path, 'csv', () => {}, new AbortController().signal));
+    expect(doc['=h']).toBe('=1+1');
+    expect(doc.b).toBe("'plain");
   });
 });

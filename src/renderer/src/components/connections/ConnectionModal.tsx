@@ -71,7 +71,8 @@ function toForm(connection: ConnectionConfig | null): FormState {
     port: connection.port,
     defaultDatabase: connection.defaultDatabase,
     username: connection.username,
-    password: connection.password,
+    // The renderer never receives saved passwords (see keepSavedPassword).
+    password: '',
     authMechanism: connection.authMechanism,
     authSource: connection.authSource,
     authMechanismProperties: connection.authMechanismProperties,
@@ -85,16 +86,24 @@ export default function ConnectionModal({ open, editing, onClose }: ConnectionMo
   const [form, setForm] = useState<FormState>(BLANK_FORM);
   const [errors, setErrors] = useState<string[]>([]);
   const [test, setTest] = useState<TestState>({ status: 'idle' });
+  // When editing a connection with a saved password, an empty password field
+  // means "keep the saved password" until the user clears it explicitly.
+  const [keepSavedPassword, setKeepSavedPassword] = useState(false);
+  const hasSavedPassword = editing?.hasPassword === true;
 
   useEffect(() => {
     if (!open) return;
     setForm(toForm(editing));
+    setKeepSavedPassword(editing?.hasPassword === true);
     setErrors([]);
     setTest({ status: 'idle' });
   }, [open, editing]);
 
   function toInput(): ConnectionInput {
-    return editing === null ? { ...form } : { ...form, id: editing.id };
+    if (editing === null) return { ...form };
+    const input: ConnectionInput = { ...form, id: editing.id };
+    if (keepSavedPassword && form.password === '') input.passwordFrom = editing.id;
+    return input;
   }
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
@@ -202,11 +211,7 @@ export default function ConnectionModal({ open, editing, onClose }: ConnectionMo
           <div>
             <span className={LABEL_CLASS}>Color</span>
             <div className="flex items-center gap-3">
-              <ColorSwatches
-                label="Connection color"
-                value={form.color}
-                onChange={updateColor}
-              />
+              <ColorSwatches label="Connection color" value={form.color} onChange={updateColor} />
               <span className="text-caption text-label-tertiary">
                 {form.color === undefined
                   ? 'Optional. Tints the connection in the sidebar.'
@@ -249,13 +254,31 @@ export default function ConnectionModal({ open, editing, onClose }: ConnectionMo
                 />
               </div>
               <div>
-                <label className={LABEL_CLASS} htmlFor="connection-password">
-                  Password
-                </label>
+                <div className="flex items-baseline justify-between">
+                  <label className={LABEL_CLASS} htmlFor="connection-password">
+                    Password
+                  </label>
+                  {hasSavedPassword && keepSavedPassword && form.password === '' ? (
+                    <button
+                      type="button"
+                      onClick={() => setKeepSavedPassword(false)}
+                      className="mb-1 text-xs text-accent hover:underline"
+                    >
+                      Remove saved password
+                    </button>
+                  ) : null}
+                </div>
                 <input
                   id="connection-password"
                   type="password"
                   className={INPUT_CLASS}
+                  placeholder={
+                    hasSavedPassword && keepSavedPassword
+                      ? 'Saved password (unchanged)'
+                      : hasSavedPassword
+                        ? 'No password (saved password will be removed)'
+                        : undefined
+                  }
                   value={form.password}
                   onChange={(event) => update('password', event.target.value)}
                 />

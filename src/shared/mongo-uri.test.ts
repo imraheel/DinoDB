@@ -106,4 +106,58 @@ describe('buildMongoUri', () => {
       buildMongoUri({ ...base, username: 'u', authMechanismProperties: 'oops' })
     ).toThrow('authMechanismProperties must be a JSON object');
   });
+
+  it('accepts hostnames, IPv4 and bracketed IPv6 hosts', () => {
+    expect(buildMongoUri({ ...base, host: 'db-1.example.com' })).toBe(
+      'mongodb://db-1.example.com:27017/'
+    );
+    expect(buildMongoUri({ ...base, host: '10.0.0.5' })).toBe('mongodb://10.0.0.5:27017/');
+    expect(buildMongoUri({ ...base, host: '[::1]' })).toBe('mongodb://[::1]:27017/');
+  });
+
+  it('rejects hosts that would change the URI structure', () => {
+    for (const host of [
+      'evil.com/admin?tls=false#',
+      'user@evil.com',
+      'a.com,b.com',
+      'localhost:27018',
+      'local host',
+      '',
+      'host?x=1'
+    ]) {
+      expect(() => buildMongoUri({ ...base, host }), host).toThrow(/Host must be/);
+    }
+  });
+
+  it('rejects database names that would inject URI options', () => {
+    expect(() => buildMongoUri({ ...base, defaultDatabase: 'x?tls=false' })).toThrow(
+      /Default database name/
+    );
+    expect(() => buildMongoUri({ ...base, defaultDatabase: 'a/b' })).toThrow(
+      /Default database name/
+    );
+  });
+
+  it('rejects auth mechanisms outside the supported list', () => {
+    expect(() =>
+      buildMongoUri({
+        ...base,
+        username: 'u',
+        authMechanism: 'PLAIN&tlsInsecure=true' as UriSource['authMechanism']
+      })
+    ).toThrow(/Unsupported auth mechanism/);
+  });
+
+  it('rejects auth mechanism properties containing separators', () => {
+    expect(() =>
+      buildMongoUri({
+        ...base,
+        username: 'u',
+        authMechanismProperties: '{"SERVICE_NAME":"a,CANONICALIZE_HOST_NAME:true"}'
+      })
+    ).toThrow(/cannot contain/);
+    expect(() =>
+      buildMongoUri({ ...base, username: 'u', authMechanismProperties: '{"A:B":"c"}' })
+    ).toThrow(/cannot contain/);
+  });
 });

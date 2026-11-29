@@ -20,6 +20,12 @@ export interface ConnectionInput {
   authMechanismProperties: string;
   extraOptions: string;
   color?: ColorTag;
+  /**
+   * When `password` is empty, reuse the saved password of this connection id.
+   * The renderer never receives saved passwords, so editing, duplicating and
+   * testing an existing connection refer to its password by id instead.
+   */
+  passwordFrom?: string;
 }
 
 export interface ConnectionConfig {
@@ -35,6 +41,11 @@ export interface ConnectionConfig {
   authMechanismProperties: string;
   extraOptions: string;
   color?: ColorTag;
+  /**
+   * Set on connections sent to the renderer, whose `password` is always ''.
+   * True when a password is saved for the connection.
+   */
+  hasPassword?: boolean;
   createdAt: number;
   updatedAt: number;
   lastConnectedAt: number | null;
