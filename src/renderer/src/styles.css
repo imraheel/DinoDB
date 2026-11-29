@@ -247,3 +247,11 @@ body {
     scrollbar-color: rgba(128, 128, 128, 0.45) transparent;
   }
 }
+
+.scrollbar-none {
+  scrollbar-width: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}

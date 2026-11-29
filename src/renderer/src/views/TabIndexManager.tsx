@@ -230,33 +230,46 @@ export default function TabIndexManager({ tab, active }: TabIndexManagerProps) {
             onClick={() => void refresh()}
             className="w-8 px-0"
           >
-            <RefreshCcwIcon size={16} />
+            <RefreshCcwIcon size={20} />
           </Button>
-          <Button variant="accentOutline" size="sm" onClick={openAdd}>
+          <Button variant="primary" size="md" pill onClick={openAdd} className="px-4">
             Add Index
           </Button>
-          <Button variant="quiet" size="sm" disabled={selectedIndex === null} onClick={openEdit}>
+          <Button
+            variant="default"
+            size="md"
+            pill
+            disabled={selectedIndex === null}
+            onClick={openEdit}
+            className="px-4"
+          >
             Edit Index
           </Button>
           <Button
             variant="destructive"
-            size="sm"
+            size="md"
+            pill
+            className="px-4"
             disabled={selectedIndex === null || isDefaultIndex}
             onClick={() => setPendingDrop(true)}
           >
             Drop Index
           </Button>
           <Button
-            variant="quiet"
-            size="sm"
+            variant="default"
+            size="md"
+            pill
+            className="px-4"
             disabled={selectedIndex === null}
             onClick={() => setDetailsFor(selectedIndex)}
           >
             View details
           </Button>
           <Button
-            variant="quiet"
-            size="sm"
+            variant="default"
+            size="md"
+            pill
+            className="px-4"
             disabled={selectedIndex === null || isDefaultIndex}
             onClick={() => void toggleHidden()}
           >

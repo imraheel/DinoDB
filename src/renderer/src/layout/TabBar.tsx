@@ -9,14 +9,12 @@ import { useApp } from '../context/AppState';
 import type { TabMeta } from '../context/reducer';
 import Menu, { MenuItem, MenuSeparator } from '../components/ui/Menu';
 import PromptDialog from '../components/dialogs/PromptDialog';
-import { CheckIcon, ChevronDownIcon, PencilIcon, PinIcon, XIcon } from 'lucide-react';
+import { ChevronLeftIcon, ChevronRightIcon, PencilIcon, PinIcon, XIcon } from 'lucide-react';
 
 export default function TabBar() {
   const { state, dispatch } = useApp();
   const barRef = useRef<HTMLDivElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const tabRefs = useRef(new Map<string, HTMLDivElement>());
-  const intersectingRef = useRef(new Map<string, boolean>());
+  const scrollRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef(state.tabs);
   tabsRef.current = state.tabs;
   const dragStateRef = useRef<{
@@ -25,10 +23,10 @@ export default function TabBar() {
     started: boolean;
     drop: { id: string; position: 'before' | 'after' } | null;
   } | null>(null);
-  const [clippedIds, setClippedIds] = useState<ReadonlySet<string>>(new Set());
-  const [overflowMenu, setOverflowMenu] = useState<{ x: number; y: number } | null>(null);
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; tabId: string } | null>(null);
   const [rename, setRename] = useState<{ tabId: string; initial: string } | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
   const [dragTabId, setDragTabId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; position: 'before' | 'after' } | null>(
     null
@@ -36,42 +34,47 @@ export default function TabBar() {
 
   const pinnedTabs = state.tabs.filter((t) => t.pinned === true);
   const unpinnedTabs = state.tabs.filter((t) => t.pinned !== true);
-  const tabsKey = unpinnedTabs.map((t) => t.id).join(' ');
+
+  function updateScrollButtons() {
+    const element = scrollRef.current;
+    if (element === null) return;
+    const maxScroll = element.scrollWidth - element.clientWidth;
+    setCanScrollLeft(element.scrollLeft > 1);
+    setCanScrollRight(element.scrollLeft < maxScroll - 1);
+  }
 
   useLayoutEffect(() => {
-    const container = containerRef.current;
-    if (container === null) return;
-    intersectingRef.current.clear();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const id = (entry.target as HTMLElement).dataset.tabId;
-          if (id !== undefined) intersectingRef.current.set(id, entry.isIntersecting);
-        }
-        const next = new Set<string>();
-        for (const [id, isIntersecting] of intersectingRef.current) {
-          if (!isIntersecting) next.add(id);
-        }
-        setClippedIds(next);
-      },
-      { root: container, threshold: 0 }
-    );
-    for (const element of tabRefs.current.values()) observer.observe(element);
-    return () => observer.disconnect();
-  }, [tabsKey]);
+    const element = scrollRef.current;
+    if (element === null) return;
+    updateScrollButtons();
+    const resizeObserver = new ResizeObserver(updateScrollButtons);
+    resizeObserver.observe(element);
+    const mutationObserver = new MutationObserver(updateScrollButtons);
+    mutationObserver.observe(element, { childList: true });
+    return () => {
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
-    const id = state.activeTabId;
-    if (id === null) return;
-    const element = tabRefs.current.get(id);
-    const container = containerRef.current;
-    if (element === undefined || container === null) return;
-    const elementRect = element.getBoundingClientRect();
-    const containerRect = container.getBoundingClientRect();
-    if (elementRect.left < containerRect.left || elementRect.right > containerRect.right) {
-      element.scrollIntoView({ inline: 'nearest', block: 'nearest' });
-    }
-  }, [state.activeTabId]);
+    const element = scrollRef.current;
+    if (element === null) return;
+    // Let a regular vertical mouse wheel scroll the tabs horizontally.
+    const handleWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      event.preventDefault();
+      element.scrollLeft += event.deltaY;
+    };
+    element.addEventListener('wheel', handleWheel, { passive: false });
+    return () => element.removeEventListener('wheel', handleWheel);
+  }, []);
+
+  function scrollTabs(direction: -1 | 1) {
+    const element = scrollRef.current;
+    if (element === null) return;
+    element.scrollBy({ left: direction * element.clientWidth * 0.75, behavior: 'smooth' });
+  }
 
   function closeTab(tabId: string) {
     dispatch({ type: 'tab/removed', tabId });
@@ -176,21 +179,31 @@ export default function TabBar() {
     return (
       <div
         key={tab.id}
-        ref={(element) => {
-          if (pinned) return;
-          if (element === null) tabRefs.current.delete(tab.id);
-          else tabRefs.current.set(tab.id, element);
-        }}
         data-tab-id={tab.id}
         title={tab.title}
         onMouseDown={(event) => handleTabMouseDown(event, tab)}
         onContextMenu={(event) => openTabMenu(event, tab.id)}
-        className={`window-no-drag group relative flex items-center rounded-t-[6px] ${
+        className={`window-no-drag group relative flex h-[30px] items-center ${
           pinned ? 'w-40 shrink-0' : 'min-w-40 max-w-52 flex-1'
-        } ${dragging ? 'opacity-50' : ''} ${
-          active ? 'bg-surface shadow-[0_-1px_2px_rgba(0,0,0,0.04)]' : 'hover:bg-sidebar-hover'
-        }`}
+        } ${dragging ? 'opacity-50' : ''} ${active ? 'z-10 rounded-t-[10px] bg-bg' : ''}`}
       >
+        {active ? (
+          <>
+            <span
+              aria-hidden
+              className="pointer-events-none absolute bottom-0 -left-[10px] h-[10px] w-[10px] bg-[radial-gradient(circle_at_0_0,transparent_9.5px,var(--color-bg)_10px)]"
+            />
+            <span
+              aria-hidden
+              className="pointer-events-none absolute bottom-0 -right-[10px] h-[10px] w-[10px] bg-[radial-gradient(circle_at_100%_0,transparent_9.5px,var(--color-bg)_10px)]"
+            />
+          </>
+        ) : (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 bottom-1 rounded-[8px] transition-colors duration-100 group-hover:bg-sidebar-hover"
+          />
+        )}
         {dropBefore ? (
           <span className="pointer-events-none absolute top-1 bottom-1 -left-px w-[2px] rounded-full bg-accent" />
         ) : null}
@@ -200,9 +213,9 @@ export default function TabBar() {
         <button
           type="button"
           onClick={() => dispatch({ type: 'tab/activated', tabId: tab.id })}
-          className={`flex min-w-0 flex-1 items-center gap-1 py-1.5 pl-2.5 text-left text-ui ${
-            active ? 'font-medium text-label' : 'text-label-secondary'
-          }`}
+          className={`relative flex h-full min-w-0 flex-1 items-center gap-1.5 pl-3 text-left text-ui ${
+            active ? '' : 'pb-1'
+          } ${active ? 'font-medium text-label' : 'text-label-secondary'}`}
         >
           {pinned ? (
             <span className={`shrink-0 ${active ? 'text-label-secondary' : 'text-label-tertiary'}`}>
@@ -218,8 +231,8 @@ export default function TabBar() {
             event.stopPropagation();
             closeTab(tab.id);
           }}
-          className={`mr-1.5 ml-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-label-tertiary transition-opacity duration-100 hover:bg-well hover:text-label ${
-            active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+          className={`relative mr-2 ml-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] text-label-tertiary transition-colors duration-100 hover:bg-well hover:text-label ${
+            active ? '' : 'mb-1'
           }`}
         >
           <XIcon size={11} strokeWidth={2.5} />
@@ -229,55 +242,38 @@ export default function TabBar() {
   }
 
   const menuTab = tabMenu !== null ? state.tabs.find((t) => t.id === tabMenu.tabId) : undefined;
-  const overflowTabs = unpinnedTabs.filter((t) => clippedIds.has(t.id));
 
   return (
-    <div
-      ref={barRef}
-      className="flex h-9 shrink-0 items-end border-b border-border bg-chrome select-none"
-    >
+    <div ref={barRef} className="flex h-9 shrink-0 items-end bg-chrome select-none">
       {pinnedTabs.length > 0 ? (
-        <div className="flex shrink-0 items-end gap-1 px-2 pt-1">{pinnedTabs.map(renderTab)}</div>
+        <div className="flex shrink-0 items-end gap-1 px-3">{pinnedTabs.map(renderTab)}</div>
       ) : null}
-      <div ref={containerRef} className="relative flex min-w-0 flex-1 items-end overflow-hidden">
-        <div className="flex min-w-0 flex-1 items-end gap-1 px-2 pt-1">
-          {unpinnedTabs.map(renderTab)}
-        </div>
-      </div>
-      {overflowTabs.length > 0 ? (
+      {canScrollLeft ? (
         <button
           type="button"
-          aria-label="Show hidden tabs"
-          title="Hidden tabs"
-          onClick={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect();
-            setOverflowMenu({ x: rect.left, y: rect.bottom });
-          }}
-          className="window-no-drag mb-1 mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-label-secondary hover:bg-sidebar-hover"
+          aria-label="Scroll tabs left"
+          onClick={() => scrollTabs(-1)}
+          className="window-no-drag mb-1 ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-label-secondary hover:bg-sidebar-hover hover:text-label"
         >
-          <ChevronDownIcon size={14} />
+          <ChevronLeftIcon size={14} />
         </button>
       ) : null}
-      {overflowMenu !== null ? (
-        <Menu
-          x={overflowMenu.x}
-          y={overflowMenu.y}
-          onClose={() => setOverflowMenu(null)}
-          className="window-no-drag"
+      <div
+        ref={scrollRef}
+        onScroll={updateScrollButtons}
+        className="scrollbar-none flex h-full min-w-0 flex-1 items-end gap-1 overflow-x-auto px-3"
+      >
+        {unpinnedTabs.map(renderTab)}
+      </div>
+      {canScrollRight ? (
+        <button
+          type="button"
+          aria-label="Scroll tabs right"
+          onClick={() => scrollTabs(1)}
+          className="window-no-drag mb-1 mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-label-secondary hover:bg-sidebar-hover hover:text-label"
         >
-          {overflowTabs.map((tab) => (
-            <MenuItem
-              key={tab.id}
-              icon={tab.id === state.activeTabId ? <CheckIcon size={14} /> : undefined}
-              onClick={() => {
-                setOverflowMenu(null);
-                dispatch({ type: 'tab/activated', tabId: tab.id });
-              }}
-            >
-              {tab.title}
-            </MenuItem>
-          ))}
-        </Menu>
+          <ChevronRightIcon size={14} />
+        </button>
       ) : null}
       {tabMenu !== null && menuTab !== undefined ? (
         <Menu

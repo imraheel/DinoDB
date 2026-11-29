@@ -4,6 +4,19 @@ All notable changes to DinoDB are documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Left/right scroll arrows in the tab bar that appear when tabs overflow, with mouse-wheel horizontal scrolling
+
+### Changed
+
+- Redesigned tabs: the active tab merges into the content area with curved corners, inactive tabs are flat with a hover highlight, and close buttons are always visible
+- Replaced the hidden-tabs overflow menu with a scrollable tab strip
+- Mongosh shell tabs match the query tab layout, with a resizable script editor, pill action buttons and the same background
+- Index manager actions use the same pill buttons as the query tab, and the refresh button matches the pagination buttons
+
 ## [0.1.10-alpha] - 2026-11-22
 
 ### Added
