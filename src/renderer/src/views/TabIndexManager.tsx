@@ -9,7 +9,12 @@ import Button from '../components/ui/Button';
 import Menu, { MenuItem, MenuSeparator } from '../components/ui/Menu';
 import ConfirmDialog from '../components/dialogs/ConfirmDialog';
 import DocumentModal from '../components/dialogs/DocumentModal';
+import ColumnResizeHandle from '../components/ui/ColumnResizeHandle';
+import { useColumnResize } from '../lib/use-column-resize';
 import { RefreshCcwIcon } from 'lucide-react';
+
+const INDEX_COLUMNS = ['Name', 'Type', 'Properties', 'Size', 'Usage'] as const;
+const CELL_CLASS = 'truncate border-b border-border px-3 py-1.5';
 
 interface TabIndexManagerProps {
   tab: TabMeta;
@@ -46,6 +51,7 @@ const ADD_INITIAL = '{\n  "key": { "field": 1 },\n  "options": {}\n}';
 
 export default function TabIndexManager({ tab, active }: TabIndexManagerProps) {
   const [indexes, setIndexes] = useState<CollectionIndexInfo[]>([]);
+  const columnResize = useColumnResize(INDEX_COLUMNS);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedName, setSelectedName] = useState<string | null>(null);
@@ -292,24 +298,35 @@ export default function TabIndexManager({ tab, active }: TabIndexManagerProps) {
               {loading ? 'Loading…' : 'No indexes found.'}
             </p>
           ) : (
-            <table className="w-full text-[length:var(--dt-font-size,12px)] [font-family:var(--font-code,ui-monospace)]">
+            <table
+              className={`${columnResize.resized ? 'table-fixed' : 'w-full'} text-[length:var(--dt-font-size,12px)] [font-family:var(--font-code,ui-monospace)]`}
+              style={
+                columnResize.tableWidth !== null ? { width: columnResize.tableWidth } : undefined
+              }
+            >
+              {columnResize.resized ? (
+                <colgroup>
+                  {INDEX_COLUMNS.map((column) => (
+                    <col key={column} style={{ width: columnResize.widthOf(column) }} />
+                  ))}
+                </colgroup>
+              ) : null}
               <thead className="sticky top-0 z-10 bg-chrome">
                 <tr className="text-left">
-                  <th className="border-b border-border px-3 py-1.5 text-caption font-semibold text-label-secondary">
-                    Name
-                  </th>
-                  <th className="border-b border-border px-3 py-1.5 text-caption font-semibold text-label-secondary">
-                    Type
-                  </th>
-                  <th className="border-b border-border px-3 py-1.5 text-caption font-semibold text-label-secondary">
-                    Properties
-                  </th>
-                  <th className="border-b border-border px-3 py-1.5 text-caption font-semibold text-label-secondary">
-                    Size
-                  </th>
-                  <th className="border-b border-border px-3 py-1.5 text-caption font-semibold text-label-secondary">
-                    Usage
-                  </th>
+                  {INDEX_COLUMNS.map((column) => (
+                    <th
+                      key={column}
+                      ref={columnResize.headerRef(column)}
+                      className="relative truncate border-b border-border px-3 py-1.5 text-caption font-semibold text-label-secondary"
+                    >
+                      {column}
+                      <ColumnResizeHandle
+                        label={column}
+                        onResizeStart={(event) => columnResize.startResize(event, column)}
+                        onReset={columnResize.reset}
+                      />
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -327,19 +344,19 @@ export default function TabIndexManager({ tab, active }: TabIndexManagerProps) {
                           : 'cursor-default text-label hover:bg-well'
                       }
                     >
-                      <td className="max-w-64 truncate border-b border-border px-3 py-1.5">
+                      <td className={`${columnResize.resized ? '' : 'max-w-64 '}${CELL_CLASS}`}>
                         {index.name}
                       </td>
-                      <td className="border-b border-border px-3 py-1.5">
+                      <td className={CELL_CLASS}>
                         {indexTypeLabel(index.key)}
                       </td>
-                      <td className="border-b border-border px-3 py-1.5">
+                      <td className={CELL_CLASS}>
                         {indexProperties(index)}
                       </td>
-                      <td className="border-b border-border px-3 py-1.5">
+                      <td className={CELL_CLASS}>
                         {formatIndexSize(index.sizeBytes)}
                       </td>
-                      <td className="border-b border-border px-3 py-1.5">
+                      <td className={CELL_CLASS}>
                         {indexUsageLabel(index.usageCount, index.usageSince)}
                       </td>
                     </tr>

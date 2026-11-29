@@ -4,6 +4,8 @@ import type { SchemaField } from '../../../../shared/types';
 import Button from '../../components/ui/Button';
 import Menu, { MenuItem, MenuSeparator } from '../../components/ui/Menu';
 import { IS_MAC, hasPrimaryModifier } from '../../lib/shortcuts';
+import { useColumnResize } from '../../lib/use-column-resize';
+import ColumnResizeHandle from '../../components/ui/ColumnResizeHandle';
 
 interface DataTableProps {
   fields: SchemaField[];
@@ -107,6 +109,7 @@ export default function DataTable({
   onRefresh
 }: DataTableProps) {
   const columns = documents.length > 0 ? getColumns([], documents) : getColumns(fields, []);
+  const columnResize = useColumnResize(columns);
   const keys = useMemo(
     () => documents.map((document, index) => rowKey(document, index)),
     [documents]
@@ -390,15 +393,32 @@ export default function DataTable({
             {loading ? 'Loading…' : 'No documents match this query.'}
           </p>
         ) : (
-          <table className="w-full text-[length:var(--dt-font-size,12px)] [font-family:var(--font-code,ui-monospace)]">
+          <table
+            className={`${columnResize.resized ? 'table-fixed' : 'w-full'} text-[length:var(--dt-font-size,12px)] [font-family:var(--font-code,ui-monospace)]`}
+            style={columnResize.tableWidth !== null ? { width: columnResize.tableWidth } : undefined}
+          >
+            {columnResize.resized ? (
+              <colgroup>
+                {columns.map((column) => (
+                  <col key={column} style={{ width: columnResize.widthOf(column) }} />
+                ))}
+              </colgroup>
+            ) : null}
             <thead className="sticky top-0 z-10 bg-chrome">
               <tr className="text-left">
                 {columns.map((column) => (
                   <th
                     key={column}
-                    className="border-b border-border px-3 py-1.5 text-caption font-semibold text-label-secondary"
+                    ref={columnResize.headerRef(column)}
+                    title={column}
+                    className="relative truncate border-b border-border px-3 py-1.5 text-caption font-semibold text-label-secondary"
                   >
                     {column}
+                    <ColumnResizeHandle
+                      label={column}
+                      onResizeStart={(event) => columnResize.startResize(event, column)}
+                      onReset={columnResize.reset}
+                    />
                   </th>
                 ))}
               </tr>
@@ -427,8 +447,7 @@ export default function DataTable({
                       const text = displayCell(document, column);
                       const cellSelected = cellSelectedRow && selectedCell?.column === column;
                       const colorClass = selected ? '' : cellColorClass(raw);
-                      const baseClass =
-                        'max-w-72 cursor-default truncate border-b border-border px-3 py-1.5';
+                      const baseClass = `${columnResize.resized ? '' : 'max-w-72 '}cursor-default truncate border-b border-border px-3 py-1.5`;
                       return (
                         <td
                           key={column}

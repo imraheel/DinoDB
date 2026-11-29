@@ -11,6 +11,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 - Left/right scroll arrows in the tab bar that appear when tabs overflow, with mouse-wheel horizontal scrolling
 - Tab colors: pick one of six colors from the tab context menu to show a colored dot before the tab title
 - Connection colors: choose a color in the connection dialog to tint the connection in the sidebar and mark its tabs with a short colored line, making live and development connections easy to tell apart
+- Resizable columns in the documents and index tables: drag a header edge to resize, double-click to reset to automatic widths
 
 ### Changed
 
@@ -18,6 +19,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 - Replaced the hidden-tabs overflow menu with a scrollable tab strip
 - Mongosh shell tabs match the query tab layout, with a resizable script editor, pill action buttons and the same background
 - Index manager actions use the same pill buttons as the query tab, and the refresh button matches the pagination buttons
+- Index table cells stay on one line and truncate long values, matching the documents table
 
 ## [0.1.10-alpha] - 2026-11-22
 
