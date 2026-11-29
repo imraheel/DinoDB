@@ -5,7 +5,7 @@ import {
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent
 } from 'react';
-import * as monaco from 'monaco-editor';
+import * as monaco from '../../lib/monaco-core';
 import { useApp } from '../../context/AppState';
 import type { TabMeta } from '../../context/reducer';
 import type { QueryInput } from '../../../../shared/types';

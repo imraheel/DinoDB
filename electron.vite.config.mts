@@ -11,6 +11,7 @@ export default defineConfig({
   preload: { plugins: [externalizeDepsPlugin()] },
   renderer: {
     plugins: [react(), tailwindcss()],
-    define: { __APP_VERSION__: JSON.stringify(pkg.version) }
+    define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+    build: { minify: true }
   }
 });

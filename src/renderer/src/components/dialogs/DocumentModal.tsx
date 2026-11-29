@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import * as monaco from 'monaco-editor';
+import * as monaco from '../../lib/monaco-core';
 import { messageOf } from '../../lib/errors';
 import { isMonacoDark } from '../../lib/monaco';
 import { parseShellJson } from '../../lib/shell-json';

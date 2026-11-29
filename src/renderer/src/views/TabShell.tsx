@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import * as monaco from 'monaco-editor';
+import * as monaco from '../lib/monaco-core';
 import type { TabMeta } from '../context/reducer';
 import { useApp } from '../context/AppState';
 import { addEditorShortcuts, isMonacoDark } from '../lib/monaco';

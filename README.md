@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="./src/renderer/public/icon.png" alt="DinoDB app icon" width="96" height="96" />
+  <img src="./build/icon.png" alt="DinoDB app icon" width="96" height="96" />
 </p>
 
 <h1 align="center">DinoDB</h1>
 <h3 align="center">A fast, native MongoDB client for the desktop.<br />Browse, query, and edit collections with ease.</h3>
 
 <p align="center">
-  <img src="./src/renderer/public/screenshot.png" alt="DinoDB welcome screen in light and dark themes" width="100%" />
+  <img src="./.github/assets/screenshot.png" alt="DinoDB welcome screen in light and dark themes" width="100%" />
 </p>
 
 ## About

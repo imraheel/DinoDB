@@ -18,7 +18,18 @@
     "unicorn/no-array-sort": "off",
     "unicorn/require-post-message-target-origin": "off",
     "unicorn/require-module-specifiers": "off",
-    "promise/always-return": "off"
+    "promise/always-return": "off",
+    "eslint/no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "monaco-editor",
+            "message": "Import Monaco from src/renderer/src/lib/monaco-core.ts; the full entry point bundles ~17 MB of unused languages and workers."
+          }
+        ]
+      }
+    ]
   },
   "env": {
     "builtin": true,
