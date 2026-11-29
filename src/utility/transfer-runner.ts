@@ -1,8 +1,42 @@
-import { open, rename, rm, stat } from 'node:fs/promises';
+import { open, rename, rm, stat, type FileHandle } from 'node:fs/promises';
 import { BSON, MongoBulkWriteError, type Document, type MongoClient } from 'mongodb';
 import type { TransferJob, TransferProgress } from '../shared/transfer';
 import { assertReadOnlyPipeline, transferTempPaths } from '../shared/transfer';
 import { csvCell, documentOf, jsonText, simpleJsonText, readDocuments } from './transfer-codecs';
+
+/**
+ * Collects writes and flushes them to the file in ~1 MiB blocks. Exports used
+ * to await one FileHandle.writeFile per document, which made multi-million
+ * document exports slow. Callers must `flush()` before closing the handle.
+ */
+export class BufferedFileWriter {
+  private chunks: Buffer[] = [];
+  private size = 0;
+
+  constructor(
+    private readonly handle: FileHandle,
+    private readonly blockSize = 1024 * 1024
+  ) {}
+
+  async write(data: string | Uint8Array): Promise<void> {
+    // Uint8Array input (BSON.serialize output) is fresh per call, so a view is safe.
+    const chunk =
+      typeof data === 'string'
+        ? Buffer.from(data, 'utf8')
+        : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+    this.chunks.push(chunk);
+    this.size += chunk.length;
+    if (this.size >= this.blockSize) await this.flush();
+  }
+
+  async flush(): Promise<void> {
+    if (this.size === 0) return;
+    const block = this.chunks.length === 1 ? this.chunks[0] : Buffer.concat(this.chunks, this.size);
+    this.chunks = [];
+    this.size = 0;
+    await this.handle.writeFile(block);
+  }
+}
 
 export async function runTransfer(
   job: TransferJob,
@@ -146,6 +180,7 @@ export async function runTransfer(
           phase('Discovering CSV columns');
           const columns = new Set<string>();
           const staging = await open(spool, 'wx');
+          const stagingWriter = new BufferedFileWriter(staging);
           let discovered = 0;
           try {
             for await (const document of documents) {
@@ -153,11 +188,12 @@ export async function runTransfer(
               for (const key of Object.keys(document)) columns.add(key);
               if (columns.size > 100000)
                 throw new Error('CSV export exceeds 100,000 distinct columns.');
-              await staging.writeFile(`${jsonText(document)}\n`);
+              await stagingWriter.write(`${jsonText(document)}\n`);
               discovered++;
               progress.documents = discovered;
               emit();
             }
+            await stagingWriter.flush();
           } finally {
             await staging.close();
           }
@@ -165,21 +201,23 @@ export async function runTransfer(
           progress.documents = 0;
           phase('Writing CSV');
           const output = await open(partial, 'wx');
+          const csvWriter = new BufferedFileWriter(output);
           try {
             const headers = columns.size > 0 ? [...columns] : ['_id'];
             const header = headers.map(csvCell).join(',') + '\r\n';
-            await output.writeFile(header);
+            await csvWriter.write(header);
             progress.bytes += Buffer.byteLength(header);
             if (discovered > 0) {
               for await (const document of readDocuments(spool, 'json', () => {}, signal)) {
                 signal.throwIfAborted();
                 const row = headers.map((key) => csvCell(document[key])).join(',') + '\r\n';
-                await output.writeFile(row);
+                await csvWriter.write(row);
                 progress.bytes += Buffer.byteLength(row);
                 progress.documents++;
                 emit();
               }
             }
+            await csvWriter.flush();
           } finally {
             await output.close();
           }
@@ -192,9 +230,10 @@ export async function runTransfer(
                 : 'Writing Extended JSON'
           );
           const output = await open(partial, 'wx');
+          const writer = new BufferedFileWriter(output);
           try {
             if (job.format !== 'bson') {
-              await output.writeFile('[\n');
+              await writer.write('[\n');
               progress.bytes += 2;
             }
             for await (const document of documents) {
@@ -203,16 +242,17 @@ export async function runTransfer(
                 job.format === 'bson'
                   ? BSON.serialize(document)
                   : `${progress.documents === 0 ? '' : ',\n'}${job.format === 'simple-json' ? simpleJsonText(document) : jsonText(document)}`;
-              await output.writeFile(encoded);
+              await writer.write(encoded);
               progress.bytes +=
                 typeof encoded === 'string' ? Buffer.byteLength(encoded) : encoded.length;
               progress.documents++;
               emit();
             }
             if (job.format !== 'bson') {
-              await output.writeFile('\n]\n');
+              await writer.write('\n]\n');
               progress.bytes += 3;
             }
+            await writer.flush();
           } finally {
             await output.close();
           }

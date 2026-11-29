@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, open, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -10,7 +10,7 @@ import {
   type Document,
   type MongoClient
 } from 'mongodb';
-import { runTransfer } from './transfer-runner';
+import { BufferedFileWriter, runTransfer } from './transfer-runner';
 import type { TransferFormat, TransferJob, TransferProgress } from '../shared/transfer';
 import { jsonText } from './transfer-codecs';
 
@@ -306,3 +306,22 @@ it.each(['simple-json', 'csv'] as const)(
     expect(imported.nested).toEqual({ n: 7 });
   }
 );
+
+it('buffers writes into blocks and writes everything after flush', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dinodb-writer-'));
+  try {
+    const path = join(dir, 'out');
+    const handle = await open(path, 'wx');
+    const writer = new BufferedFileWriter(handle, 8);
+    await writer.write('abc');
+    expect(await readFile(path, 'utf8')).toBe('');
+    await writer.write(new Uint8Array([100, 101, 102, 103, 104, 105]));
+    expect(await readFile(path, 'utf8')).toBe('abcdefghi');
+    await writer.write('ü');
+    await writer.flush();
+    await handle.close();
+    expect(await readFile(path, 'utf8')).toBe('abcdefghiü');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

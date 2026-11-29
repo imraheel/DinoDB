@@ -208,7 +208,9 @@ export type UtilityRequest =
 
 export type MainToUtility =
   | { kind: 'init'; init: InitMessage }
-  | { kind: 'request'; id: number; request: UtilityRequest; maxTimeMs: number };
+  | { kind: 'request'; id: number; request: UtilityRequest; maxTimeMs: number }
+  /** Aborts an in-flight request (tab closed or request timed out). */
+  | { kind: 'cancel'; id: number };
 
 export type UtilityToMain =
   | { kind: 'ready' }

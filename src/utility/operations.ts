@@ -97,10 +97,14 @@ function assertNever(value: never): never {
 }
 
 export async function executeRequest(
-  ctx: { client: MongoClient },
+  ctx: { client: MongoClient; signal?: AbortSignal },
   request: UtilityRequest,
   maxTimeMs: number
 ): Promise<UtilityResponses[UtilityRequest['kind']]> {
+  // Read operations accept an AbortSignal (driver 7): aborting closes the
+  // cursor/command so a closed tab stops its own queries. Writes are short and
+  // bounded by maxTimeMS.
+  const abort = ctx.signal ? { signal: ctx.signal } : {};
   switch (request.kind) {
     case 'ping': {
       try {
@@ -141,7 +145,7 @@ export async function executeRequest(
       const documents = await ctx.client
         .db(request.database)
         .collection(request.collection)
-        .find(fromWire(request.filter) as Document, options)
+        .find(fromWire(request.filter) as Document, { ...options, ...abort })
         .limit(limit)
         .toArray();
       return {
@@ -227,7 +231,7 @@ export async function executeRequest(
       const count = await ctx.client
         .db(request.database)
         .collection(request.collection)
-        .countDocuments(fromWire(request.filter) as Document, { maxTimeMS: maxTimeMs });
+        .countDocuments(fromWire(request.filter) as Document, { maxTimeMS: maxTimeMs, ...abort });
       return { count };
     }
     case 'nestedRead': {
@@ -248,7 +252,10 @@ export async function executeRequest(
         if (request.sort !== undefined)
           options.sort = fromWire(request.sort) as NonNullable<FindOptions['sort']>;
         if (request.skip !== undefined) options.skip = request.skip;
-        const cursor = collection.find(fromWire(request.filter ?? {}) as Document, options);
+        const cursor = collection.find(fromWire(request.filter ?? {}) as Document, {
+          ...options,
+          ...abort
+        });
         if (request.limit !== undefined && request.limit > 0) cursor.limit(request.limit);
         return nestedReadValues(cursor);
       }
@@ -257,14 +264,17 @@ export async function executeRequest(
       if (hasOutputStage(request.pipeline))
         throw new Error('Nested aggregate() must be read-only.');
       const pipeline = request.pipeline.map((stage) => fromWire(stage) as Document);
-      return nestedReadValues(collection.aggregate(pipeline, { maxTimeMS: maxTimeMs }));
+      return nestedReadValues(collection.aggregate(pipeline, { maxTimeMS: maxTimeMs, ...abort }));
     }
     case 'aggregate': {
       const guarded = !hasOutputStage(request.pipeline);
       const documents = await ctx.client
         .db(request.database)
         .collection(request.collection)
-        .aggregate(buildPipeline(request.pipeline, request.limit), { maxTimeMS: maxTimeMs })
+        .aggregate(buildPipeline(request.pipeline, request.limit), {
+          maxTimeMS: maxTimeMs,
+          ...abort
+        })
         .toArray();
       return {
         documents: documents.map((doc) => toWire(doc)),
@@ -284,7 +294,7 @@ export async function executeRequest(
       const plan = await ctx.client
         .db(request.database)
         .collection(request.collection)
-        .find(fromWire(request.filter) as Document, options)
+        .find(fromWire(request.filter) as Document, { ...options, ...abort })
         .limit(clampLimit(request.limit))
         .explain('executionStats');
       return { plan: toWire(plan) };
@@ -293,7 +303,10 @@ export async function executeRequest(
       const plan = await ctx.client
         .db(request.database)
         .collection(request.collection)
-        .aggregate(buildPipeline(request.pipeline, request.limit), { maxTimeMS: maxTimeMs })
+        .aggregate(buildPipeline(request.pipeline, request.limit), {
+          maxTimeMS: maxTimeMs,
+          ...abort
+        })
         .explain('executionStats');
       return { plan: toWire(plan) };
     }
@@ -302,7 +315,7 @@ export async function executeRequest(
       const documents = await ctx.client
         .db(request.database)
         .collection(request.collection)
-        .find({}, { maxTimeMS: maxTimeMs })
+        .find({}, { maxTimeMS: maxTimeMs, ...abort })
         .limit(limit)
         .toArray();
       return { fields: inferSchema(documents) };

@@ -18,6 +18,7 @@ import {
 } from '../../shared/database-transfer';
 import { terminateTool } from '../../shared/tool-process';
 import { DatabaseTools } from './database-tools';
+import { jobDirName } from './secret-dir-sweep';
 
 export const DATABASE_PROGRESS_CHANNEL = 'database-transfers:progress';
 export interface DatabaseWorker {
@@ -222,7 +223,7 @@ export class DatabaseTransfersManager {
         if (result.response !== 1) throw new Error('Replacement was not confirmed.');
       }
       if (this.cancelled(record)) throw new Error('Operation cancelled.');
-      const workDir = path.join(app.getPath('userData'), 'database-tool-jobs', runId);
+      const workDir = path.join(app.getPath('userData'), 'database-tool-jobs', jobDirName(runId));
       await mkdir(workDir, { recursive: true, mode: 0o700 });
       const job: DatabaseTransferJob = {
         tabId: id,

@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { chmodSync, existsSync } from 'node:fs';
 
 export type DatabaseHandle = Database.Database;
 
@@ -34,6 +35,21 @@ export function runMigrations(db: DatabaseHandle): void {
   }
 }
 
+/**
+ * Makes the database and its WAL/SHM files readable by the current user only.
+ * They hold connection details; chmod is a no-op on Windows, where the profile
+ * folder ACL already restricts access.
+ */
+export function restrictPermissions(file: string): void {
+  for (const path of [file, `${file}-wal`, `${file}-shm`]) {
+    try {
+      if (existsSync(path)) chmodSync(path, 0o600);
+    } catch (error) {
+      console.warn(`DinoDB: could not restrict permissions on ${path}`, error);
+    }
+  }
+}
+
 let singleton: DatabaseHandle | null = null;
 
 export function getDb(file: string): DatabaseHandle {
@@ -41,6 +57,7 @@ export function getDb(file: string): DatabaseHandle {
   const db = new Database(file);
   db.pragma('journal_mode = WAL');
   runMigrations(db);
+  restrictPermissions(file);
   singleton = db;
   return db;
 }

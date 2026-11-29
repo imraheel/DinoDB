@@ -6,6 +6,7 @@ import {
   type ConnectionInput
 } from '../../shared/types';
 import type { DatabaseHandle } from './database';
+import { canEncryptSecrets, decodeSecret, encodeSecret, isEncryptedSecret } from './secret-codec';
 
 interface ConnectionRow {
   id: string;
@@ -33,11 +34,11 @@ function toConnection(row: ConnectionRow): ConnectionConfig {
     port: row.port,
     defaultDatabase: row.default_database,
     username: row.username,
-    password: row.password,
+    password: decodeSecret(row.password),
     authMechanism: row.auth_mechanism as AuthMechanism,
     authSource: row.auth_source,
-    authMechanismProperties: row.auth_mechanism_properties,
-    extraOptions: row.extra_options,
+    authMechanismProperties: decodeSecret(row.auth_mechanism_properties),
+    extraOptions: decodeSecret(row.extra_options),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lastConnectedAt: row.last_connected_at,
@@ -57,8 +58,64 @@ export function getConnection(db: DatabaseHandle, id: string): ConnectionConfig 
   return row === undefined ? null : toConnection(row);
 }
 
-export function saveConnection(db: DatabaseHandle, input: ConnectionInput): ConnectionConfig {
+/** The connection as sent to the renderer: never includes the saved password. */
+export function toPublicConnection(connection: ConnectionConfig): ConnectionConfig {
+  return { ...connection, password: '', hasPassword: connection.password !== '' };
+}
+
+/**
+ * Applies `passwordFrom`: an empty password with `passwordFrom` set means
+ * "use the password saved for that connection". Returns an input without
+ * `passwordFrom`.
+ */
+export function resolveConnectionInput(
+  db: DatabaseHandle,
+  input: ConnectionInput
+): ConnectionInput {
+  const { passwordFrom, ...rest } = input;
+  if (rest.password !== '' || passwordFrom === undefined || passwordFrom === '') return rest;
+  const source = getConnection(db, passwordFrom);
+  return { ...rest, password: source?.password ?? '' };
+}
+
+/** Encrypts any connection secrets still stored as plain text. */
+export function migrateConnectionSecrets(db: DatabaseHandle): number {
+  if (!canEncryptSecrets()) return 0;
+  const rows = db
+    .prepare<
+      [],
+      Pick<ConnectionRow, 'id' | 'password' | 'auth_mechanism_properties' | 'extra_options'>
+    >('SELECT id, password, auth_mechanism_properties, extra_options FROM connections')
+    .all();
+  const update = db.prepare(
+    'UPDATE connections SET password = ?, auth_mechanism_properties = ?, extra_options = ? WHERE id = ?'
+  );
+  const reencode = (value: string) => (isEncryptedSecret(value) ? value : encodeSecret(value));
+  let migrated = 0;
+  const run = db.transaction(() => {
+    for (const row of rows) {
+      const next = [row.password, row.auth_mechanism_properties, row.extra_options].map(reencode);
+      if (
+        next[0] === row.password &&
+        next[1] === row.auth_mechanism_properties &&
+        next[2] === row.extra_options
+      ) {
+        continue;
+      }
+      update.run(next[0], next[1], next[2], row.id);
+      migrated += 1;
+    }
+  });
+  run();
+  return migrated;
+}
+
+export function saveConnection(db: DatabaseHandle, rawInput: ConnectionInput): ConnectionConfig {
+  const input = resolveConnectionInput(db, rawInput);
   const now = Date.now();
+  const password = encodeSecret(input.password);
+  const authMechanismProperties = encodeSecret(input.authMechanismProperties);
+  const extraOptions = encodeSecret(input.extraOptions);
   const color = isColorTag(input.color) ? input.color : '';
   let id = input.id;
   if (id === undefined || id === '') {
@@ -72,11 +129,11 @@ export function saveConnection(db: DatabaseHandle, input: ConnectionInput): Conn
       input.port,
       input.defaultDatabase,
       input.username,
-      input.password,
+      password,
       input.authMechanism,
       input.authSource,
-      input.authMechanismProperties,
-      input.extraOptions,
+      authMechanismProperties,
+      extraOptions,
       color,
       now,
       now
@@ -92,11 +149,11 @@ export function saveConnection(db: DatabaseHandle, input: ConnectionInput): Conn
         input.port,
         input.defaultDatabase,
         input.username,
-        input.password,
+        password,
         input.authMechanism,
         input.authSource,
-        input.authMechanismProperties,
-        input.extraOptions,
+        authMechanismProperties,
+        extraOptions,
         color,
         now,
         id

@@ -10,6 +10,7 @@ import type { DatabaseHandle } from '../db/database';
 import type { UtilityClientDeps } from '../services/utility-client';
 import type { SessionManager } from '../services/sessions-manager';
 import type { TabManager } from '../services/tabs-manager';
+import type { ToolPathApprovals } from '../services/tool-path-approvals';
 import { registerConnectionsIpc } from './connections.ipc';
 import { registerSessionsIpc } from './sessions.ipc';
 import { registerSettingsIpc } from './settings.ipc';
@@ -23,6 +24,7 @@ export interface IpcDeps {
   shells: ShellsManager;
   databaseTools: DatabaseTools;
   databaseTransfers: DatabaseTransfersManager;
+  toolPaths: ToolPathApprovals;
   utilityDeps: UtilityClientDeps;
 }
 

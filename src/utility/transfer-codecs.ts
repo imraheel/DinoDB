@@ -52,14 +52,39 @@ export function simpleJsonText(document: Document): string {
   return JSON.stringify(simpleValue(document));
 }
 
+/*
+ * Spreadsheet apps run cells starting with = + - @ (or tab/CR) as formulas, so
+ * a hostile document value could execute when an export is opened in Excel.
+ * Text cells like that are prefixed with a single quote, the usual
+ * neutralisation. Cells that already start with quotes before such a
+ * character get one more quote, so `unescapeCsvFormula` is an exact inverse
+ * and export → import round trips are lossless. Real numbers (e.g. -5) are
+ * not text and are left alone.
+ */
+const FORMULA_TEXT = /^'*[=+\-@\t\r]/;
+
+/** Plain numbers (e.g. "-5", "+1.5e3") cannot be formulas and stay numeric in spreadsheets. */
+const NUMERIC_TEXT = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+export function escapeCsvFormula(text: string): string {
+  return FORMULA_TEXT.test(text) && !NUMERIC_TEXT.test(text) ? `'${text}` : text;
+}
+
+export function unescapeCsvFormula(text: string): string {
+  if (!text.startsWith("'")) return text;
+  const inner = text.slice(1);
+  return FORMULA_TEXT.test(inner) && !NUMERIC_TEXT.test(inner) ? inner : text;
+}
+
 export function csvCell(value: unknown): string {
   const plain = simpleValue(value);
-  const text =
+  const raw =
     plain === undefined
       ? ''
       : plain !== null && typeof plain === 'object'
         ? JSON.stringify(plain)
         : String(plain);
+  const text = typeof plain === 'string' ? escapeCsvFormula(raw) : raw;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
@@ -134,8 +159,27 @@ export async function* jsonDocuments(
   let separator = false;
   let first = true;
   let count = 0;
+  // Inside a document, runs of ordinary characters are copied in one slice;
+  // only quotes, backslashes and brackets are examined one at a time.
+  const structural = /["\\{}[\]]/g;
+  const inStringSpecial = /["\\]/g;
   for await (const chunk of chunks) {
-    for (const char of chunk) {
+    let index = 0;
+    while (index < chunk.length) {
+      if (depth > 0 && !escaped) {
+        const pattern = inString ? inStringSpecial : structural;
+        pattern.lastIndex = index;
+        const match = pattern.exec(chunk);
+        const stop = match === null ? chunk.length : match.index;
+        if (stop > index) {
+          text += chunk.slice(index, stop);
+          if (text.length > MAX_DOCUMENT_BYTES) throw new Error('JSON document exceeds 64 MiB.');
+          index = stop;
+          if (index >= chunk.length) break;
+        }
+      }
+      const char = chunk[index];
+      index += 1;
       if (first) {
         first = false;
         if (char === '\uFEFF') continue;
@@ -208,34 +252,41 @@ export async function* readDocuments(
   signal: AbortSignal
 ): AsyncGenerator<Document> {
   if (format === 'bson') {
+    // Read in large blocks and cut documents out of them, instead of two
+    // file reads per document.
     const file = await open(filePath, 'r');
-    let bytes = 0;
-    async function readExact(buffer: Buffer): Promise<number> {
-      let offset = 0;
-      while (offset < buffer.length) {
+    const blockSize = 1024 * 1024;
+    let pending = Buffer.alloc(0);
+    let bytesRead = 0;
+    let consumed = 0;
+    /** Ensures at least `min` unconsumed bytes; false at end of file. */
+    async function fill(min: number): Promise<boolean> {
+      while (pending.length < min) {
         signal.throwIfAborted();
-        const result = await file.read(buffer, offset, buffer.length - offset, null);
-        if (result.bytesRead === 0) break;
-        offset += result.bytesRead;
-        bytes += result.bytesRead;
-        onBytes(bytes);
+        const block = Buffer.allocUnsafe(Math.max(blockSize, min - pending.length));
+        const result = await file.read(block, 0, block.length, null);
+        if (result.bytesRead === 0) return false;
+        const data = block.subarray(0, result.bytesRead);
+        pending = pending.length === 0 ? data : Buffer.concat([pending, data]);
+        bytesRead += result.bytesRead;
+        onBytes(bytesRead);
       }
-      return offset;
+      return true;
     }
     try {
       while (true) {
-        const prefix = Buffer.alloc(4);
-        const n = await readExact(prefix);
-        if (n === 0) break;
-        if (n !== 4) throw new Error(`Truncated BSON length at byte ${bytes}.`);
-        const size = prefix.readInt32LE();
+        if (!(await fill(1))) break;
+        if (!(await fill(4))) throw new Error(`Truncated BSON length at byte ${consumed}.`);
+        const size = pending.readInt32LE(0);
         if (size < 5 || size > 16 * 1024 * 1024)
-          throw new Error(`Invalid BSON document size ${size} at byte ${bytes - 4}.`);
-        const buffer = Buffer.allocUnsafe(size);
-        prefix.copy(buffer);
-        if ((await readExact(buffer.subarray(4))) !== size - 4)
-          throw new Error(`Truncated BSON document at byte ${bytes}.`);
-        yield BSON.deserialize(buffer, { promoteValues: false, promoteLongs: false });
+          throw new Error(`Invalid BSON document size ${size} at byte ${consumed}.`);
+        if (!(await fill(size)))
+          throw new Error(`Truncated BSON document at byte ${consumed + 4}.`);
+        // Copy so a yielded document never keeps the whole block alive.
+        const documentBytes = Buffer.from(pending.subarray(0, size));
+        pending = pending.subarray(size);
+        consumed += size;
+        yield BSON.deserialize(documentBytes, { promoteValues: false, promoteLongs: false });
       }
     } finally {
       await file.close();
@@ -266,7 +317,7 @@ export async function* readDocuments(
         if (row.some((header) => header.trim() === '') || new Set(row).size !== row.length) {
           throw new Error('CSV headers must be nonempty and unique.');
         }
-        headers = row;
+        headers = row.map(unescapeCsvFormula);
         continue;
       }
       if (row.length !== headers.length)
@@ -275,7 +326,8 @@ export async function* readDocuments(
         );
       const document: Document = Object.create(null);
       const names = headers;
-      row.forEach((cell, index) => {
+      row.forEach((rawCell, index) => {
+        const cell = unescapeCsvFormula(rawCell);
         const trimmed = cell.trim();
         let value: unknown = cell;
         if (trimmed.startsWith('{') || trimmed.startsWith('[')) {

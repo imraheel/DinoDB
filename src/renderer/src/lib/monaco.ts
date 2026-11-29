@@ -1,4 +1,4 @@
-import * as monaco from 'monaco-editor';
+import * as monaco from './monaco-core';
 import '../../../../node_modules/monaco-editor/min/vs/editor/editor.main.css';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 import { QUERY_METHODS } from './shell-query';

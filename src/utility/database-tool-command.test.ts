@@ -3,6 +3,7 @@ import type { ConnectionConfig } from '../shared/types';
 import type { DatabaseTransferJob } from '../shared/database-transfer';
 import { validateDatabase } from '../shared/database-transfer';
 import {
+  createToolOutputRedactor,
   databaseToolArguments,
   redactToolOutput,
   toolConnectionUri
@@ -123,3 +124,19 @@ it.each(['admin', 'local', 'config', 'bad.*', 'with space', 'a.b', '', 'x'.repea
     else expect(() => validateDatabase(name)).toThrow();
   }
 );
+
+it('reuses one precomputed redactor across many lines with the same result', () => {
+  const uri = toolConnectionUri(connection);
+  const redact = createToolOutputRedactor(
+    { ...connection, extraOptions: '{"apiToken":"tok-123"}' },
+    uri
+  );
+  const lines = [`connect ${uri}`, `pw ${connection.password}`, 'token tok-123', 'plain line'];
+  for (const line of lines) {
+    expect(redact(line)).toBe(
+      redactToolOutput(line, { ...connection, extraOptions: '{"apiToken":"tok-123"}' }, uri)
+    );
+  }
+  expect(redact('token tok-123')).not.toContain('tok-123');
+  expect(redact('plain line')).toBe('plain line');
+});

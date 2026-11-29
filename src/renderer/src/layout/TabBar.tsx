@@ -11,6 +11,7 @@ import Menu, { MenuItem, MenuSeparator } from '../components/ui/Menu';
 import PromptDialog from '../components/dialogs/PromptDialog';
 import ColorSwatches from '../components/ui/ColorSwatches';
 import { colorTagStyle } from '../lib/color-tags';
+import { useWindowDrag } from '../lib/use-window-drag';
 import { ChevronLeftIcon, ChevronRightIcon, PencilIcon, PinIcon, XIcon } from 'lucide-react';
 
 export default function TabBar() {
@@ -19,6 +20,7 @@ export default function TabBar() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef(state.tabs);
   tabsRef.current = state.tabs;
+  const startDrag = useWindowDrag();
   const dragStateRef = useRef<{
     tabId: string;
     pinned: boolean;
@@ -153,10 +155,10 @@ export default function TabBar() {
       });
     };
 
-    const handleUp = () => {
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
+    const handleUp = (upEvent: MouseEvent | null) => {
       dragStateRef.current = null;
+      // null: the tab bar unmounted mid-drag; just drop the listeners.
+      if (upEvent === null) return;
       if (dragState.started && dragState.drop !== null) {
         dispatch({
           type: 'tab/reordered',
@@ -169,8 +171,7 @@ export default function TabBar() {
       setDropTarget(null);
     };
 
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleUp);
+    startDrag({ onMove: handleMove, onEnd: handleUp });
   }
 
   function renderTab(tab: TabMeta) {

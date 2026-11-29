@@ -6,6 +6,8 @@ import { BSON } from 'mongodb';
 import {
   csvCell,
   csvRows,
+  escapeCsvFormula,
+  unescapeCsvFormula,
   jsonDocuments,
   jsonText,
   simpleJsonText,
@@ -231,5 +233,76 @@ describe('readable BSON values', () => {
     ]);
     await expect(collect(jsonDocuments(chunks('[{},]'), false))).rejects.toThrow();
     await expect(collect(jsonDocuments(chunks('[null]'), false))).rejects.toThrow();
+  });
+});
+
+describe('CSV formula injection', () => {
+  it('neutralises text cells that spreadsheets would run as formulas', () => {
+    expect(csvCell('=HYPERLINK("http://evil","x")')).toBe(`"'=HYPERLINK(""http://evil"",""x"")"`);
+    expect(csvCell('+cmd')).toBe("'+cmd");
+    expect(csvCell('-2+3')).toBe("'-2+3");
+    expect(csvCell('@SUM(A1)')).toBe("'@SUM(A1)");
+    expect(csvCell('\tx')).toBe("'\tx");
+  });
+
+  it('leaves numbers, numeric text and ordinary text alone', () => {
+    expect(csvCell(-5)).toBe('-5');
+    expect(csvCell('-5')).toBe('-5');
+    expect(csvCell('+1.5e3')).toBe('+1.5e3');
+    expect(csvCell(BSON.Long.fromString('-9223372036854775808'))).toBe('-9223372036854775808');
+    expect(csvCell('hello')).toBe('hello');
+    expect(csvCell("it's")).toBe("it's");
+  });
+
+  it('round-trips every string exactly', () => {
+    const samples = ['=1+1', "'=1+1", "''=x", "'plain", "'", '-', '-5', '@', 'a=b', '', "'-5"];
+    for (const text of samples) {
+      expect(unescapeCsvFormula(escapeCsvFormula(text)), text).toBe(text);
+    }
+  });
+
+  it('restores escaped cells and headers on CSV import', async () => {
+    const path = await file(`${csvCell('=h')},b\n${csvCell('=1+1')},${csvCell("'plain")}\n`);
+    const [doc] = await collect(readDocuments(path, 'csv', () => {}, new AbortController().signal));
+    expect(doc['=h']).toBe('=1+1');
+    expect(doc.b).toBe("'plain");
+  });
+});
+
+describe('large-file readers', () => {
+  it('parses JSON identically for any chunk size, including escapes and brackets in strings', async () => {
+    const docs = [
+      { a: 'x "quoted" {not} [an] array \\ backslash', b: [1, { c: '}' }] },
+      { emoji: '😀 ünïcode', nested: { deep: { deeper: '"]' } } },
+      { long: 'z'.repeat(5000) }
+    ];
+    const text = `[\n${docs.map((doc) => JSON.stringify(doc)).join(',\n')}\n]`;
+    for (const size of [1, 2, 3, 7, 64, 100000]) {
+      const parsed = await collect(jsonDocuments(chunks(text, size), false));
+      expect(
+        parsed.map((doc) => ({ ...doc })),
+        `chunk size ${size}`
+      ).toEqual(docs);
+    }
+  });
+
+  it('reads BSON documents that straddle the 1 MiB read blocks', async () => {
+    const docs = [0, 1, 2, 3].map((i) => ({ i, payload: 'p'.repeat(700 * 1024) }));
+    const path = await file(Buffer.concat(docs.map((doc) => Buffer.from(BSON.serialize(doc)))));
+    let lastBytes = 0;
+    const read = await collect(
+      readDocuments(path, 'bson', (bytes) => (lastBytes = bytes), new AbortController().signal)
+    );
+    expect(read.map((doc) => Number(doc.i))).toEqual([0, 1, 2, 3]);
+    expect(read.every((doc) => doc.payload.length === 700 * 1024)).toBe(true);
+    expect(lastBytes).toBeGreaterThan(4 * 700 * 1024);
+  });
+
+  it('reports a truncated BSON document', async () => {
+    const bytes = Buffer.from(BSON.serialize({ a: 1 }));
+    const path = await file(bytes.subarray(0, bytes.length - 2));
+    await expect(
+      collect(readDocuments(path, 'bson', () => {}, new AbortController().signal))
+    ).rejects.toThrow(/Truncated BSON document/);
   });
 });

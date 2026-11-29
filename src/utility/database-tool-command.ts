@@ -67,8 +67,14 @@ export function databaseToolArguments(
   return args;
 }
 
-export function redactToolOutput(text: string, connection: ConnectionConfig, uri: string): string {
-  let output = uri ? text.replaceAll(uri, '[connection]') : text;
+/**
+ * Builds a redactor for one connection. Parsing the options and sorting the
+ * secrets happens once, so redacting each streamed output line stays cheap.
+ */
+export function createToolOutputRedactor(
+  connection: ConnectionConfig,
+  uri: string
+): (text: string) => string {
   const sensitiveValues: string[] = [];
   for (const raw of [connection.extraOptions, connection.authMechanismProperties]) {
     try {
@@ -84,12 +90,21 @@ export function redactToolOutput(text: string, connection: ConnectionConfig, uri
       /* Invalid options are reported without their raw contents. */
     }
   }
-  const secrets = [connection.password, ...sensitiveValues];
-  for (const secret of secrets.filter(Boolean).sort((a, b) => b.length - a.length)) {
-    output = output
-      .replaceAll(secret, '[redacted]')
-      .replaceAll(encodeURIComponent(secret), '[redacted]');
-  }
-  output = output.replace(/mongodb(?:\+srv)?:\/\/[^\s"']+/gi, '[connection]');
-  return output.replace(/(password|token|secret)\s*[=:]\s*[^\s,;]+/gi, '$1=[redacted]');
+  const secrets = [connection.password, ...sensitiveValues]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .flatMap((secret) => {
+      const encoded = encodeURIComponent(secret);
+      return encoded === secret ? [secret] : [secret, encoded];
+    });
+  return (text: string) => {
+    let output = uri ? text.replaceAll(uri, '[connection]') : text;
+    for (const secret of secrets) output = output.replaceAll(secret, '[redacted]');
+    output = output.replace(/mongodb(?:\+srv)?:\/\/[^\s"']+/gi, '[connection]');
+    return output.replace(/(password|token|secret)\s*[=:]\s*[^\s,;]+/gi, '$1=[redacted]');
+  };
+}
+
+export function redactToolOutput(text: string, connection: ConnectionConfig, uri: string): string {
+  return createToolOutputRedactor(connection, uri)(text);
 }

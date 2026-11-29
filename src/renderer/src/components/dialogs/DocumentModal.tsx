@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import * as monaco from 'monaco-editor';
+import * as monaco from '../../lib/monaco-core';
 import { messageOf } from '../../lib/errors';
 import { isMonacoDark } from '../../lib/monaco';
 import { parseShellJson } from '../../lib/shell-json';
 import Button from '../ui/Button';
 import Modal, { ModalFooter, ModalHeader } from '../ui/Modal';
 import { FRAME_CLASS } from '../ui/Input';
+import { useWindowDrag } from '../../lib/use-window-drag';
 
 interface DocumentModalProps {
   title: string;
@@ -41,45 +42,31 @@ export default function DocumentModal({
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 680, height: 480 });
   const [dragging, setDragging] = useState(false);
-  const dragRef = useRef<{
-    startX: number;
-    startY: number;
-    startWidth: number;
-    startHeight: number;
-  } | null>(null);
+  const startDrag = useWindowDrag();
   const error = validate(text);
 
   function handleResizeMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
     event.preventDefault();
     event.stopPropagation();
-    dragRef.current = {
-      startX: event.clientX,
-      startY: event.clientY,
-      startWidth: size.width,
-      startHeight: size.height
+    const start = {
+      x: event.clientX,
+      y: event.clientY,
+      width: size.width,
+      height: size.height
     };
     setDragging(true);
-
-    const handleMouseMove = (moveEvent: MouseEvent) => {
-      const drag = dragRef.current;
-      if (drag === null) return;
-      const nextWidth = drag.startWidth + (moveEvent.clientX - drag.startX);
-      const nextHeight = drag.startHeight + (moveEvent.clientY - drag.startY);
-      setSize({
-        width: Math.min(1024, Math.max(320, nextWidth)),
-        height: Math.min(800, Math.max(280, nextHeight))
-      });
-    };
-
-    const handleMouseUp = () => {
-      dragRef.current = null;
-      setDragging(false);
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
-    };
-
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    startDrag({
+      cursor: 'nwse-resize',
+      onMove: (moveEvent) => {
+        const nextWidth = start.width + (moveEvent.clientX - start.x);
+        const nextHeight = start.height + (moveEvent.clientY - start.y);
+        setSize({
+          width: Math.min(1024, Math.max(320, nextWidth)),
+          height: Math.min(800, Math.max(280, nextHeight))
+        });
+      },
+      onEnd: () => setDragging(false)
+    });
   }
 
   useEffect(() => {

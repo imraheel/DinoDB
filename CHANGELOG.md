@@ -12,6 +12,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 - Tab colors: pick one of six colors from the tab context menu to show a colored dot before the tab title
 - Connection colors: choose a color in the connection dialog to tint the connection in the sidebar and mark its tabs with a short colored line, making live and development connections easy to tell apart
 - Resizable columns in the documents and index tables: drag a header edge to resize, double-click to reset to automatic widths
+- Query bar accepts `NumberInt`, `NumberLong`, `NumberDecimal`, `Timestamp`, `UUID`, `BinData`, `MinKey`, `MaxKey` and `Date.now()` in filters and documents
+- Closing a query or index tab cancels its running queries
 
 ### Changed
 
@@ -20,6 +22,36 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 - Mongosh shell tabs match the query tab layout, with a resizable script editor, pill action buttons and the same background
 - Index manager actions use the same pill buttons as the query tab, and the refresh button matches the pagination buttons
 - Index table cells stay on one line and truncate long values, matching the documents table
+- Query and index tabs on the same connection share one background process instead of one per tab, so tabs open faster and use less memory; a slow query in one tab still does not block the others
+- Typing in the query editor no longer re-renders every open tab and result table
+- Faster export of large collections (buffered writes) and faster JSON/BSON import
+- Mongosh shell output is only sent to the UI when it changes, and redaction runs once per script instead of per line
+- The renderer bundle loads only the core Monaco editor and is minified, shrinking it from about 35 MB to 5 MB
+- Installers no longer include `better-sqlite3` binaries for other platforms or its C sources, and README-only images moved out of the app
+- Database tool paths in Preferences are chosen with Browse… only; the path fields are read-only
+- Connections whose Host field contains a port, path or query (for example `localhost:27018`) are rejected with a clear message; put the port in the Port field
+
+### Security
+
+- The query bar parses filters, documents and pipelines with a safe literal parser instead of running them as JavaScript; `'unsafe-eval'` is removed from the Content Security Policy
+- Saved connection passwords, auth mechanism properties and extra URI options are encrypted with the operating system keychain, and passwords are never sent to the UI
+- The local database files are readable by the current user only
+- Only executables chosen in the file dialog (or already saved) can be used as MongoDB tools
+- Host, database name, auth mechanism and auth mechanism properties are validated before building connection URIs
+- Temporary files holding credentials are removed at startup if a previous run crashed
+- IPC calls are accepted only from DinoDB's own window, and query tabs only from the window that opened them
+- CSV export neutralises cells that spreadsheets would run as formulas, and CSV import restores them
+- Browser permission requests are denied except clipboard writes
+
+### Fixed
+
+- Dropping a database left the background processes of its open tabs running
+- Closing and reopening the main window on macOS left the old window's query tab processes running
+- Connecting twice quickly could start two background processes, and disconnecting during a connect could leave a hidden live session
+- Tabs could keep a background process if their connection was deleted while they were opening
+- Window drag listeners could stay attached if a tab closed during a resize or drag
+- Shell, transfer and backup tabs each added an IPC listener, triggering warnings with more than 10 open tabs
+- Browse… for mongosh saved the path as the mongorestore path
 
 ## [0.1.10-alpha] - 2026-11-22
 

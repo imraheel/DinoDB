@@ -27,6 +27,8 @@ interface PendingRequest {
 export interface RequestOptions {
   timeoutMs: number;
   maxTimeMs: number;
+  /** Aborting rejects the request and tells the utility process to stop it. */
+  signal?: AbortSignal;
 }
 
 export class UtilityClient {
@@ -38,6 +40,11 @@ export class UtilityClient {
     private readonly label: string,
     private readonly deps: UtilityClientDeps
   ) {}
+
+  /** False before start, after dispose and after the process exited. */
+  get running(): boolean {
+    return this.process !== null;
+  }
 
   async start(init: InitMessage, timeoutMs = 20000): Promise<void> {
     if (this.process) throw new Error(`Utility client "${this.label}" already started`);
@@ -95,22 +102,53 @@ export class UtilityClient {
     options: RequestOptions
   ): Promise<UtilityResponses[K]> {
     if (!this.process) throw new Error(`Utility client "${this.label}" is not running`);
+    const { signal } = options;
+    if (signal?.aborted) throw new Error('Operation cancelled');
     const id = this.nextId++;
     const proc = this.process;
 
     return new Promise<UtilityResponses[K]>((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const onAbort = () => {
+        if (!this.pending.has(id)) return;
+        settle();
+        this.cancelRemote(proc, id);
+        reject(new Error('Operation cancelled'));
+      };
+      const settle = () => {
+        clearTimeout(timer);
         this.pending.delete(id);
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const timer = setTimeout(() => {
+        settle();
+        this.cancelRemote(proc, id);
         reject(new Error(`Operation timed out after ${options.timeoutMs}ms`));
       }, options.timeoutMs);
 
       this.pending.set(id, {
-        resolve: (value) => resolve(value as UtilityResponses[K]),
-        reject,
+        resolve: (value) => {
+          settle();
+          resolve(value as UtilityResponses[K]);
+        },
+        reject: (error) => {
+          settle();
+          reject(error);
+        },
         timer
       });
+      signal?.addEventListener('abort', onAbort, { once: true });
       proc.postMessage({ kind: 'request', id, request, maxTimeMs: options.maxTimeMs });
     });
+  }
+
+  /** Asks the utility process to abort a request it may still be running. */
+  private cancelRemote(proc: ForkedProcess, id: number): void {
+    if (this.process !== proc) return;
+    try {
+      proc.postMessage({ kind: 'cancel', id });
+    } catch {
+      // The process is gone; nothing left to cancel.
+    }
   }
 
   private failAll(error: Error): void {

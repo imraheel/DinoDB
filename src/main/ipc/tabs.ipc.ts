@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { handleIpc } from './guard';
 import { IPC } from '../../shared/ipc';
 import type { CreateTabInput, UtilityRequest } from '../../shared/ipc';
 import { SCHEMA_SAMPLE_SIZE } from '../../shared/types';
@@ -7,7 +7,7 @@ import { getSettings } from '../db/settings.repo';
 import type { IpcDeps } from './index';
 
 export function registerTabsIpc(deps: IpcDeps): void {
-  ipcMain.handle(IPC.tabsCreate, (event, input: CreateTabInput) => {
+  handleIpc(IPC.tabsCreate, (event, input: CreateTabInput) => {
     const connection = getConnection(deps.db(), input.connectionId);
     if (connection === null) throw new Error(`Connection not found: ${input.connectionId}`);
     if (input.kind === 'shell')
@@ -16,19 +16,19 @@ export function registerTabsIpc(deps: IpcDeps): void {
       const tabId = deps.transfers.create({ ...input, direction: input.kind }, event.sender);
       return { tabId, fields: [] };
     }
-    return deps.tabs.create(input, connection, SCHEMA_SAMPLE_SIZE);
+    return deps.tabs.create(input, connection, SCHEMA_SAMPLE_SIZE, event.sender);
   });
 
-  ipcMain.handle(IPC.tabsExecute, (_event, payload: { tabId: string; request: UtilityRequest }) => {
+  handleIpc(IPC.tabsExecute, (event, payload: { tabId: string; request: UtilityRequest }) => {
     const settings = getSettings(deps.db());
-    return deps.tabs.execute(payload.tabId, payload.request, settings.maxTimeMs);
+    return deps.tabs.execute(payload.tabId, payload.request, settings.maxTimeMs, event.sender);
   });
 
-  ipcMain.handle(IPC.tabsClose, (event, tabId: string) => {
+  handleIpc(IPC.tabsClose, (event, tabId: string) => {
     if (deps.shells.owns(tabId, event.sender)) deps.shells.close(tabId);
     else if (deps.databaseTransfers.owns(tabId, event.sender)) deps.databaseTransfers.close(tabId);
     else if (deps.transfers.owns(tabId, event.sender)) deps.transfers.close(tabId);
-    else deps.tabs.close(tabId);
+    else if (deps.tabs.owns(tabId, event.sender)) deps.tabs.close(tabId);
     return null;
   });
 }

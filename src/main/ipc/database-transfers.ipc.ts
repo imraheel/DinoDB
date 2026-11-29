@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { handleIpc } from './guard';
 import { IPC } from '../../shared/ipc';
 import type {
   DatabaseTransferInput,
@@ -6,23 +6,23 @@ import type {
 } from '../../shared/database-transfer';
 import type { IpcDeps } from './index';
 export function registerDatabaseTransfersIpc(deps: IpcDeps): void {
-  ipcMain.handle(IPC.databaseTransferCreate, (event, input: DatabaseTransferInput) =>
+  handleIpc(IPC.databaseTransferCreate, (event, input: DatabaseTransferInput) =>
     deps.databaseTransfers.create(input, event.sender)
   );
-  ipcMain.handle(
+  handleIpc(
     IPC.databaseTransferChoose,
     (event, input: { tabId: string; inputKind: 'archive' | 'directory'; gzip: boolean }) =>
       deps.databaseTransfers.choosePath(input.tabId, event.sender, input.inputKind, input.gzip)
   );
-  ipcMain.handle(
+  handleIpc(
     IPC.databaseTransferStart,
     (event, input: { tabId: string; options: DatabaseTransferOptions }) =>
       deps.databaseTransfers.start(input.tabId, event.sender, input.options)
   );
-  ipcMain.handle(IPC.databaseTransferSnapshot, (event, id: string) =>
+  handleIpc(IPC.databaseTransferSnapshot, (event, id: string) =>
     deps.databaseTransfers.snapshot(id, event.sender)
   );
-  ipcMain.handle(IPC.databaseTransferCancel, (event, id: string) =>
+  handleIpc(IPC.databaseTransferCancel, (event, id: string) =>
     deps.databaseTransfers.cancel(id, event.sender)
   );
 }
