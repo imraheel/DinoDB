@@ -347,15 +347,9 @@ export default function TabIndexManager({ tab, active }: TabIndexManagerProps) {
                       <td className={`${columnResize.resized ? '' : 'max-w-64 '}${CELL_CLASS}`}>
                         {index.name}
                       </td>
-                      <td className={CELL_CLASS}>
-                        {indexTypeLabel(index.key)}
-                      </td>
-                      <td className={CELL_CLASS}>
-                        {indexProperties(index)}
-                      </td>
-                      <td className={CELL_CLASS}>
-                        {formatIndexSize(index.sizeBytes)}
-                      </td>
+                      <td className={CELL_CLASS}>{indexTypeLabel(index.key)}</td>
+                      <td className={CELL_CLASS}>{indexProperties(index)}</td>
+                      <td className={CELL_CLASS}>{formatIndexSize(index.sizeBytes)}</td>
                       <td className={CELL_CLASS}>
                         {indexUsageLabel(index.usageCount, index.usageSince)}
                       </td>

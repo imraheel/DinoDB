@@ -9,7 +9,25 @@ permissions:
   contents: write
 
 jobs:
+  # Packaging only starts if the code type-checks, lints, is formatted and
+  # passes the test suite.
+  check:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm test
+
   release:
+    needs: check
     strategy:
       matrix:
         include:
