@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { AuthMechanism, ConnectionConfig, ConnectionInput } from '../../shared/types';
+import {
+  isColorTag,
+  type AuthMechanism,
+  type ConnectionConfig,
+  type ConnectionInput
+} from '../../shared/types';
 import type { DatabaseHandle } from './database';
 
 interface ConnectionRow {
@@ -17,6 +22,7 @@ interface ConnectionRow {
   created_at: number;
   updated_at: number;
   last_connected_at: number | null;
+  color: string;
 }
 
 function toConnection(row: ConnectionRow): ConnectionConfig {
@@ -34,7 +40,8 @@ function toConnection(row: ConnectionRow): ConnectionConfig {
     extraOptions: row.extra_options,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    lastConnectedAt: row.last_connected_at
+    lastConnectedAt: row.last_connected_at,
+    ...(isColorTag(row.color) ? { color: row.color } : {})
   };
 }
 
@@ -52,11 +59,12 @@ export function getConnection(db: DatabaseHandle, id: string): ConnectionConfig 
 
 export function saveConnection(db: DatabaseHandle, input: ConnectionInput): ConnectionConfig {
   const now = Date.now();
+  const color = isColorTag(input.color) ? input.color : '';
   let id = input.id;
   if (id === undefined || id === '') {
     id = randomUUID();
     db.prepare(
-      'INSERT INTO connections (id, name, host, port, default_database, username, password, auth_mechanism, auth_source, auth_mechanism_properties, extra_options, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO connections (id, name, host, port, default_database, username, password, auth_mechanism, auth_source, auth_mechanism_properties, extra_options, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).run(
       id,
       input.name,
@@ -69,13 +77,14 @@ export function saveConnection(db: DatabaseHandle, input: ConnectionInput): Conn
       input.authSource,
       input.authMechanismProperties,
       input.extraOptions,
+      color,
       now,
       now
     );
   } else {
     const result = db
       .prepare(
-        'UPDATE connections SET name = ?, host = ?, port = ?, default_database = ?, username = ?, password = ?, auth_mechanism = ?, auth_source = ?, auth_mechanism_properties = ?, extra_options = ?, updated_at = ? WHERE id = ?'
+        'UPDATE connections SET name = ?, host = ?, port = ?, default_database = ?, username = ?, password = ?, auth_mechanism = ?, auth_source = ?, auth_mechanism_properties = ?, extra_options = ?, color = ?, updated_at = ? WHERE id = ?'
       )
       .run(
         input.name,
@@ -88,6 +97,7 @@ export function saveConnection(db: DatabaseHandle, input: ConnectionInput): Conn
         input.authSource,
         input.authMechanismProperties,
         input.extraOptions,
+        color,
         now,
         id
       );

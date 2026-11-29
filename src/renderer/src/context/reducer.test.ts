@@ -193,6 +193,15 @@ describe('reducer tab actions', () => {
     expect(state.tabs.find((t) => t.id === 'a')?.pinned).toBe(false);
   });
 
+  it('tab/colored sets and clears the tab color', () => {
+    let state = stateWithTabs([makeTab('a'), makeTab('b')]);
+    state = reducer(state, { type: 'tab/colored', tabId: 'a', color: 'green' });
+    expect(state.tabs.find((t) => t.id === 'a')?.color).toBe('green');
+    expect(state.tabs.find((t) => t.id === 'b')?.color).toBeUndefined();
+    state = reducer(state, { type: 'tab/colored', tabId: 'a', color: null });
+    expect(state.tabs.find((t) => t.id === 'a')?.color).toBeUndefined();
+  });
+
   it('tab/retitled updates the tab title and leaves others untouched', () => {
     let state = stateWithTabs([makeTab('a'), makeTab('b')]);
     state = reducer(state, { type: 'tab/retitled', tabId: 'b', title: 'renamed' });

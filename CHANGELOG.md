@@ -9,6 +9,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 ### Added
 
 - Left/right scroll arrows in the tab bar that appear when tabs overflow, with mouse-wheel horizontal scrolling
+- Tab colors: pick one of six colors from the tab context menu to show a colored dot before the tab title
+- Connection colors: choose a color in the connection dialog to tint the connection in the sidebar and mark its tabs with a short colored line, making live and development connections easy to tell apart
 
 ### Changed
 

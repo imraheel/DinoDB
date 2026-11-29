@@ -1,5 +1,5 @@
 import { buildMongoUri, isJsonObject } from './mongo-uri';
-import type { ConnectionInput } from './types';
+import { isColorTag, type ConnectionInput } from './types';
 
 export function validateConnection(input: ConnectionInput): string[] {
   const errors: string[] = [];
@@ -13,6 +13,9 @@ export function validateConnection(input: ConnectionInput): string[] {
   }
   if (input.extraOptions.trim() && !isJsonObject(input.extraOptions.trim())) {
     errors.push('extraOptions must be a JSON object');
+  }
+  if (input.color !== undefined && !isColorTag(input.color)) {
+    errors.push('Color must be one of the predefined colors');
   }
   if (errors.length === 0) {
     try {

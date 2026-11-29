@@ -48,6 +48,18 @@ describe('connections.repo', () => {
     expect(getConnection(db, saved.id)).toEqual(saved);
   });
 
+  it('saves, updates and clears the connection color', () => {
+    const db = makeDb();
+    const saved = saveConnection(db, { ...baseInput(), color: 'red' });
+    expect(saved.color).toBe('red');
+    expect(getConnection(db, saved.id)?.color).toBe('red');
+    const updated = saveConnection(db, { ...saved, color: 'green' });
+    expect(updated.color).toBe('green');
+    const { color: _color, ...withoutColor } = updated;
+    const cleared = saveConnection(db, withoutColor);
+    expect(cleared.color).toBeUndefined();
+  });
+
   it('keeps empty authMechanism as empty string', () => {
     const db = makeDb();
     const saved = saveConnection(db, baseInput());

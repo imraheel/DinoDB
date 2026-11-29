@@ -29,6 +29,13 @@
   --color-success: #34c759;
   --color-success-soft: rgba(52, 199, 89, 0.12);
 
+  --color-tag-red: #ff3b30;
+  --color-tag-orange: #ff9500;
+  --color-tag-yellow: #ffcc00;
+  --color-tag-green: #34c759;
+  --color-tag-blue: #007aff;
+  --color-tag-purple: #af52de;
+
   --radius-control: 6px;
   --radius-field: 5px;
   --radius-menu: 6px;
@@ -130,6 +137,13 @@
   --color-danger-soft: rgba(255, 69, 58, 0.12);
   --color-success: #30d158;
   --color-success-soft: rgba(48, 209, 88, 0.14);
+
+  --color-tag-red: #ff453a;
+  --color-tag-orange: #ff9f0a;
+  --color-tag-yellow: #ffd60a;
+  --color-tag-green: #30d158;
+  --color-tag-blue: #0a84ff;
+  --color-tag-purple: #bf5af2;
 
   --shadow-modal: 0 12px 40px -10px rgba(0, 0, 0, 0.55), 0 2px 10px rgba(0, 0, 0, 0.4);
   --shadow-menu: 0 8px 24px -6px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);

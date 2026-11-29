@@ -2,8 +2,14 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useApp } from '../../context/AppState';
 import { messageOf } from '../../lib/errors';
 import { validateConnection } from '../../../../shared/validate';
-import type { AuthMechanism, ConnectionConfig, ConnectionInput } from '../../../../shared/types';
+import type {
+  AuthMechanism,
+  ColorTag,
+  ConnectionConfig,
+  ConnectionInput
+} from '../../../../shared/types';
 import Button from '../ui/Button';
+import ColorSwatches from '../ui/ColorSwatches';
 import Modal, { ModalBody, ModalFooter, ModalHeader } from '../ui/Modal';
 import { BASE_INPUT_CLASS, LABEL_CLASS } from '../ui/Input';
 
@@ -24,6 +30,7 @@ interface FormState {
   authSource: string;
   authMechanismProperties: string;
   extraOptions: string;
+  color?: ColorTag;
 }
 
 type TestState =
@@ -68,7 +75,8 @@ function toForm(connection: ConnectionConfig | null): FormState {
     authMechanism: connection.authMechanism,
     authSource: connection.authSource,
     authMechanismProperties: connection.authMechanismProperties,
-    extraOptions: connection.extraOptions
+    extraOptions: connection.extraOptions,
+    ...(connection.color !== undefined ? { color: connection.color } : {})
   };
 }
 
@@ -91,6 +99,13 @@ export default function ConnectionModal({ open, editing, onClose }: ConnectionMo
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((previous) => ({ ...previous, [key]: value }));
+  }
+
+  function updateColor(color: ColorTag | null) {
+    setForm((previous) => {
+      const { color: _previous, ...rest } = previous;
+      return color === null ? rest : { ...rest, color };
+    });
   }
 
   async function handleTest() {
@@ -182,6 +197,22 @@ export default function ConnectionModal({ open, editing, onClose }: ConnectionMo
               value={form.defaultDatabase}
               onChange={(event) => update('defaultDatabase', event.target.value)}
             />
+          </div>
+
+          <div>
+            <span className={LABEL_CLASS}>Color</span>
+            <div className="flex items-center gap-3">
+              <ColorSwatches
+                label="Connection color"
+                value={form.color}
+                onChange={updateColor}
+              />
+              <span className="text-caption text-label-tertiary">
+                {form.color === undefined
+                  ? 'Optional. Tints the connection in the sidebar.'
+                  : 'Click the selected color again to remove it.'}
+              </span>
+            </div>
           </div>
 
           <div className="border-t border-border pt-3">

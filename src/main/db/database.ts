@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS connections (
   extra_options TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
-  last_connected_at INTEGER
+  last_connected_at INTEGER,
+  color TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
@@ -27,6 +28,9 @@ export function runMigrations(db: DatabaseHandle): void {
   const columns = db.prepare<[], { name: string }>('PRAGMA table_info(connections)').all();
   if (!columns.some((column) => column.name === 'last_connected_at')) {
     db.exec('ALTER TABLE connections ADD COLUMN last_connected_at INTEGER');
+  }
+  if (!columns.some((column) => column.name === 'color')) {
+    db.exec("ALTER TABLE connections ADD COLUMN color TEXT NOT NULL DEFAULT ''");
   }
 }
 

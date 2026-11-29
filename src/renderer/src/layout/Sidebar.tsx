@@ -11,6 +11,7 @@ import Menu, { MenuItem, MenuSeparator } from '../components/ui/Menu';
 import ConfirmDialog from '../components/dialogs/ConfirmDialog';
 import ManageConnectionsPopup from '../components/connections/ManageConnectionsPopup';
 import PromptDialog from '../components/dialogs/PromptDialog';
+import { colorTagStyle } from '../lib/color-tags';
 import { ChevronDownIcon, ChevronRightIcon, SearchIcon, XIcon } from 'lucide-react';
 
 interface SidebarProps {
@@ -639,8 +640,12 @@ export default function Sidebar({
             .map(({ connection, session, databaseRows }) => {
               const connectionExpanded =
                 filter !== '' || !(collapsedConnections[connection.id] ?? false);
+              const tint = colorTagStyle(connection.color)?.tint;
               return (
-                <div key={connection.id} className="group px-2 py-1 hover:bg-sidebar-hover">
+                <div
+                  key={connection.id}
+                  className={`group px-2 py-1 ${tint ?? ''}`}
+                >
                   <div
                     className="group/connection"
                     onContextMenu={(event) => openConnectionMenu(event, connection)}

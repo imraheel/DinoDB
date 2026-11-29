@@ -2,6 +2,7 @@ import type { FindResult } from '../../../shared/ipc';
 import type { ExportRead } from '../lib/transfers';
 import type {
   AppSettings,
+  ColorTag,
   ConnectionConfig,
   QueryInput,
   SchemaField,
@@ -17,6 +18,8 @@ export interface SessionState {
   collections: Record<string, string[] | 'loading'>;
 }
 
+export type TabColor = ColorTag;
+
 export interface TabMeta {
   id: string;
   connectionId: string;
@@ -26,6 +29,7 @@ export interface TabMeta {
   title: string;
   kind?: TabKind;
   pinned?: boolean;
+  color?: TabColor;
   transferScope?: string;
 }
 
@@ -80,6 +84,7 @@ export type AppAction =
   | { type: 'tab/removed'; tabId: string }
   | { type: 'tab/activated'; tabId: string }
   | { type: 'tab/pinned'; tabId: string; pinned: boolean }
+  | { type: 'tab/colored'; tabId: string; color: TabColor | null }
   | { type: 'tab/retitled'; tabId: string; title: string }
   | { type: 'tab/reordered'; tabId: string; targetId: string; position: 'before' | 'after' }
   | { type: 'tab/query'; tabId: string; patch: Partial<QueryInput> }
@@ -273,6 +278,18 @@ export function reducer(state: AppStateState, action: AppAction): AppStateState 
       return {
         ...state,
         tabs: state.tabs.map((t) => (t.id === action.tabId ? { ...t, pinned: action.pinned } : t))
+      };
+    case 'tab/colored':
+      return {
+        ...state,
+        tabs: state.tabs.map((t) => {
+          if (t.id !== action.tabId) return t;
+          if (action.color === null) {
+            const { color: _removed, ...rest } = t;
+            return rest;
+          }
+          return { ...t, color: action.color };
+        })
       };
     case 'tab/retitled':
       return {

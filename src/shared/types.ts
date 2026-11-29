@@ -1,5 +1,12 @@
 export type AuthMechanism = '' | 'DEFAULT' | 'MONGODB-X509' | 'MONGODB-AWS' | 'GSSAPI' | 'PLAIN';
 
+export const COLOR_TAGS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'] as const;
+export type ColorTag = (typeof COLOR_TAGS)[number];
+
+export function isColorTag(value: unknown): value is ColorTag {
+  return typeof value === 'string' && (COLOR_TAGS as readonly string[]).includes(value);
+}
+
 export interface ConnectionInput {
   id?: string;
   name: string;
@@ -12,6 +19,7 @@ export interface ConnectionInput {
   authSource: string;
   authMechanismProperties: string;
   extraOptions: string;
+  color?: ColorTag;
 }
 
 export interface ConnectionConfig {
@@ -26,6 +34,7 @@ export interface ConnectionConfig {
   authSource: string;
   authMechanismProperties: string;
   extraOptions: string;
+  color?: ColorTag;
   createdAt: number;
   updatedAt: number;
   lastConnectedAt: number | null;

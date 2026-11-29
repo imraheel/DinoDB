@@ -9,6 +9,8 @@ import { useApp } from '../context/AppState';
 import type { TabMeta } from '../context/reducer';
 import Menu, { MenuItem, MenuSeparator } from '../components/ui/Menu';
 import PromptDialog from '../components/dialogs/PromptDialog';
+import ColorSwatches from '../components/ui/ColorSwatches';
+import { colorTagStyle } from '../lib/color-tags';
 import { ChevronLeftIcon, ChevronRightIcon, PencilIcon, PinIcon, XIcon } from 'lucide-react';
 
 export default function TabBar() {
@@ -34,6 +36,7 @@ export default function TabBar() {
 
   const pinnedTabs = state.tabs.filter((t) => t.pinned === true);
   const unpinnedTabs = state.tabs.filter((t) => t.pinned !== true);
+  const connectionColors = new Map(state.connections.map((c) => [c.id, c.color]));
 
   function updateScrollButtons() {
     const element = scrollRef.current;
@@ -176,6 +179,9 @@ export default function TabBar() {
     const dragging = dragTabId === tab.id;
     const dropBefore = dropTarget?.id === tab.id && dropTarget.position === 'before';
     const dropAfter = dropTarget?.id === tab.id && dropTarget.position === 'after';
+    const colorClass = colorTagStyle(tab.color)?.solid ?? null;
+    const connectionColorClass =
+      colorTagStyle(connectionColors.get(tab.connectionId))?.solid ?? null;
     return (
       <div
         key={tab.id}
@@ -204,6 +210,14 @@ export default function TabBar() {
             className="pointer-events-none absolute inset-x-0 top-0 bottom-1 rounded-[8px] transition-colors duration-100 group-hover:bg-sidebar-hover"
           />
         )}
+        {connectionColorClass !== null ? (
+          <span
+            aria-hidden
+            className={`pointer-events-none absolute top-0 left-1/2 h-[2px] w-8 -translate-x-1/2 rounded-b-full ${connectionColorClass} ${
+              active ? '' : 'opacity-70'
+            }`}
+          />
+        ) : null}
         {dropBefore ? (
           <span className="pointer-events-none absolute top-1 bottom-1 -left-px w-[2px] rounded-full bg-accent" />
         ) : null}
@@ -221,6 +235,9 @@ export default function TabBar() {
             <span className={`shrink-0 ${active ? 'text-label-secondary' : 'text-label-tertiary'}`}>
               <PinIcon size={11} />
             </span>
+          ) : null}
+          {colorClass !== null ? (
+            <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${colorClass}`} />
           ) : null}
           <span className="min-w-0 truncate">{tab.title}</span>
         </button>
@@ -300,6 +317,15 @@ export default function TabBar() {
           >
             Rename tab
           </MenuItem>
+          <MenuSeparator />
+          <ColorSwatches
+            label="Tab color"
+            value={menuTab.color}
+            onChange={(color) =>
+              handleTabMenu(() => dispatch({ type: 'tab/colored', tabId: menuTab.id, color }))()
+            }
+            className="px-3 py-1"
+          />
           <MenuSeparator />
           <MenuItem icon={<XIcon size={14} />} onClick={handleTabMenu(() => closeTab(menuTab.id))}>
             Close tab
