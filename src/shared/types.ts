@@ -20,6 +20,12 @@ export interface ConnectionInput {
   authMechanismProperties: string;
   extraOptions: string;
   color?: ColorTag;
+  /** Connect with a `mongodb+srv://` URI (MongoDB Atlas); `port` is then ignored. */
+  srv?: boolean;
+  /** Turn on TLS. Always on for SRV connections. */
+  tls?: boolean;
+  /** Accept TLS certificates that fail validation (self-signed servers). */
+  tlsAllowInvalidCertificates?: boolean;
   /**
    * When `password` is empty, reuse the saved password of this connection id.
    * The renderer never receives saved passwords, so editing, duplicating and
@@ -41,6 +47,9 @@ export interface ConnectionConfig {
   authMechanismProperties: string;
   extraOptions: string;
   color?: ColorTag;
+  srv?: boolean;
+  tls?: boolean;
+  tlsAllowInvalidCertificates?: boolean;
   /**
    * Set on connections sent to the renderer, whose `password` is always ''.
    * True when a password is saved for the connection.
@@ -77,6 +86,8 @@ export interface AppSettings {
   mongodumpPath: string;
   mongorestorePath: string;
   mongoshPath: string;
+  /** Check GitHub Releases for a newer DinoDB version at startup and once a day. */
+  checkForUpdates: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -91,7 +102,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultLimit: 50,
   mongodumpPath: '',
   mongorestorePath: '',
-  mongoshPath: ''
+  mongoshPath: '',
+  checkForUpdates: true
 };
 export const SCHEMA_SAMPLE_SIZE = 50;
 

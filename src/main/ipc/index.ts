@@ -15,6 +15,8 @@ import { registerConnectionsIpc } from './connections.ipc';
 import { registerSessionsIpc } from './sessions.ipc';
 import { registerSettingsIpc } from './settings.ipc';
 import { registerTabsIpc } from './tabs.ipc';
+import { registerAppIpc } from './app.ipc';
+import type { UpdateService } from '../services/updates';
 
 export interface IpcDeps {
   db: () => DatabaseHandle;
@@ -26,6 +28,7 @@ export interface IpcDeps {
   databaseTransfers: DatabaseTransfersManager;
   toolPaths: ToolPathApprovals;
   utilityDeps: UtilityClientDeps;
+  updates: UpdateService;
 }
 
 export function registerAllIpc(deps: IpcDeps): void {
@@ -37,4 +40,5 @@ export function registerAllIpc(deps: IpcDeps): void {
   registerDatabaseToolsIpc(deps);
   registerDatabaseTransfersIpc(deps);
   registerSettingsIpc(deps);
+  registerAppIpc(deps);
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 interface BannerProps {
-  tone?: 'error' | 'success';
+  tone?: 'error' | 'success' | 'info';
   children: ReactNode;
   onDismiss?(): void;
   className?: string;
@@ -9,7 +9,8 @@ interface BannerProps {
 
 const TONE_CLASS = {
   error: 'bg-danger-soft text-danger',
-  success: 'bg-success-soft text-success'
+  success: 'bg-success-soft text-success',
+  info: 'bg-accent-soft text-label'
 };
 
 export default function Banner({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildMongoUri, isJsonObject } from './mongo-uri';
+import { buildMongoUri, isJsonObject, parseMongoUri } from './mongo-uri';
 import type { UriSource } from './mongo-uri';
 
 const base: UriSource = {
@@ -159,5 +159,112 @@ describe('buildMongoUri', () => {
     expect(() =>
       buildMongoUri({ ...base, username: 'u', authMechanismProperties: '{"A:B":"c"}' })
     ).toThrow(/cannot contain/);
+  });
+});
+
+describe('buildMongoUri with SRV and TLS', () => {
+  it('builds a mongodb+srv URI without a port', () => {
+    expect(buildMongoUri({ ...base, host: 'cluster0.abcde.mongodb.net', srv: true })).toBe(
+      'mongodb+srv://cluster0.abcde.mongodb.net/'
+    );
+  });
+
+  it('adds tls=true only for non-SRV connections', () => {
+    expect(buildMongoUri({ ...base, tls: true })).toBe('mongodb://localhost:27017/?tls=true');
+    expect(buildMongoUri({ ...base, host: 'c.example.net', srv: true, tls: true })).toBe(
+      'mongodb+srv://c.example.net/'
+    );
+  });
+
+  it('adds tlsAllowInvalidCertificates only when TLS is on', () => {
+    expect(buildMongoUri({ ...base, tlsAllowInvalidCertificates: true })).toBe(
+      'mongodb://localhost:27017/'
+    );
+    expect(buildMongoUri({ ...base, tls: true, tlsAllowInvalidCertificates: true })).toBe(
+      'mongodb://localhost:27017/?tls=true&tlsAllowInvalidCertificates=true'
+    );
+    expect(
+      buildMongoUri({
+        ...base,
+        host: 'c.example.net',
+        srv: true,
+        tlsAllowInvalidCertificates: true
+      })
+    ).toBe('mongodb+srv://c.example.net/?tlsAllowInvalidCertificates=true');
+  });
+});
+
+describe('parseMongoUri', () => {
+  it('parses a plain URI with defaults', () => {
+    expect(parseMongoUri('mongodb://localhost')).toEqual({
+      host: 'localhost',
+      port: 27017,
+      defaultDatabase: '',
+      username: '',
+      password: '',
+      authMechanism: '',
+      authSource: '',
+      authMechanismProperties: '',
+      extraOptions: '',
+      srv: false,
+      tls: false,
+      tlsAllowInvalidCertificates: false
+    });
+  });
+
+  it('parses an Atlas SRV string with credentials and options', () => {
+    const parsed = parseMongoUri(
+      'mongodb+srv://app%40user:p%40ss%3Aw0rd@cluster0.abcde.mongodb.net/shop?retryWrites=true&w=majority&appName=Cluster0'
+    );
+    expect(parsed).toMatchObject({
+      host: 'cluster0.abcde.mongodb.net',
+      srv: true,
+      tls: true,
+      username: 'app@user',
+      password: 'p@ss:w0rd',
+      authMechanism: 'DEFAULT',
+      defaultDatabase: 'shop'
+    });
+    expect(JSON.parse(parsed.extraOptions)).toEqual({
+      retryWrites: 'true',
+      w: 'majority',
+      appName: 'Cluster0'
+    });
+  });
+
+  it('maps auth and TLS options to their fields', () => {
+    const parsed = parseMongoUri(
+      'mongodb://u:p@db.example.com:27018/?authSource=admin&authMechanism=scram-sha-256&ssl=true&tlsInsecure=true&authMechanismProperties=SERVICE_NAME:mongodb,CANONICALIZE_HOST_NAME:true'
+    );
+    expect(parsed).toMatchObject({
+      host: 'db.example.com',
+      port: 27018,
+      authSource: 'admin',
+      tls: true,
+      tlsAllowInvalidCertificates: true
+    });
+    expect(JSON.parse(parsed.authMechanismProperties)).toEqual({
+      SERVICE_NAME: 'mongodb',
+      CANONICALIZE_HOST_NAME: 'true'
+    });
+  });
+
+  it('parses IPv6 hosts', () => {
+    expect(parseMongoUri('mongodb://[::1]:27019')).toMatchObject({ host: '[::1]', port: 27019 });
+    expect(parseMongoUri('mongodb://[::1]/')).toMatchObject({ host: '[::1]', port: 27017 });
+  });
+
+  it('round-trips through buildMongoUri', () => {
+    const uri = 'mongodb+srv://c.example.net/app?tlsAllowInvalidCertificates=true';
+    expect(buildMongoUri(parseMongoUri(uri))).toBe(uri);
+  });
+
+  it('rejects unsupported or malformed strings', () => {
+    expect(() => parseMongoUri('postgres://x')).toThrow(/must start with/);
+    expect(() => parseMongoUri('mongodb://a:27017,b:27017/')).toThrow(/several hosts/);
+    expect(() => parseMongoUri('mongodb+srv://c.example.net:27017/')).toThrow(/cannot have a port/);
+    expect(() => parseMongoUri('mongodb://bad host/')).toThrow(/host/);
+    expect(() => parseMongoUri('mongodb://h:99999/')).toThrow(/port/);
+    expect(() => parseMongoUri('mongodb://u@h/?authMechanism=MAGIC')).toThrow(/auth mechanism/);
   });
 });

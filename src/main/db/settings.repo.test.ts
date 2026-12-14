@@ -93,7 +93,7 @@ describe('settings.repo', () => {
     saveSettings(db, { maxTimeMs: 15000 });
     expect(getSettings(db).maxTimeMs).toBe(15000);
     const row = db.prepare<[], { count: number }>('SELECT COUNT(*) AS count FROM settings').get();
-    expect(row?.count).toBe(12);
+    expect(row?.count).toBe(13);
   });
 });
 
@@ -118,4 +118,14 @@ it('persists independent tool paths, preserves them during other saves and reset
   });
   expect(() => saveSettings(db, { mongodumpPath: 'relative/tool' })).toThrow();
   expect(() => saveSettings(db, { mongoshPath: 'relative/mongosh' })).toThrow();
+});
+
+it('turns update checks off and back on, ignoring non-boolean values', () => {
+  const db = makeDb();
+  expect(getSettings(db).checkForUpdates).toBe(true);
+  expect(saveSettings(db, { checkForUpdates: false }).checkForUpdates).toBe(false);
+  expect(saveSettings(db, { checkForUpdates: 'yes' as unknown as boolean }).checkForUpdates).toBe(
+    false
+  );
+  expect(saveSettings(db, { checkForUpdates: true }).checkForUpdates).toBe(true);
 });

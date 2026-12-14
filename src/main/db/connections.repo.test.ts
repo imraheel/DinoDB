@@ -45,11 +45,36 @@ describe('connections.repo', () => {
     expect(saved).toEqual({
       ...input,
       id: saved.id,
+      srv: false,
+      tls: false,
+      tlsAllowInvalidCertificates: false,
       createdAt: expect.any(Number),
       updatedAt: expect.any(Number),
       lastConnectedAt: null
     });
     expect(getConnection(db, saved.id)).toEqual(saved);
+  });
+
+  it('saves and updates the SRV and TLS options', () => {
+    const db = makeDb();
+    const saved = saveConnection(db, {
+      ...baseInput(),
+      host: 'cluster0.example.net',
+      srv: true,
+      tls: true,
+      tlsAllowInvalidCertificates: true
+    });
+    expect(getConnection(db, saved.id)).toMatchObject({
+      srv: true,
+      tls: true,
+      tlsAllowInvalidCertificates: true
+    });
+    const updated = saveConnection(db, {
+      ...saved,
+      srv: false,
+      tlsAllowInvalidCertificates: false
+    });
+    expect(updated).toMatchObject({ srv: false, tls: true, tlsAllowInvalidCertificates: false });
   });
 
   it('saves, updates and clears the connection color', () => {

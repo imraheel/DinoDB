@@ -88,7 +88,11 @@ export function getSettings(db: DatabaseHandle): AppSettings {
     defaultLimit,
     mongodumpPath: typeof stored.mongodumpPath === 'string' ? stored.mongodumpPath : '',
     mongorestorePath: typeof stored.mongorestorePath === 'string' ? stored.mongorestorePath : '',
-    mongoshPath: typeof stored.mongoshPath === 'string' ? stored.mongoshPath : ''
+    mongoshPath: typeof stored.mongoshPath === 'string' ? stored.mongoshPath : '',
+    checkForUpdates:
+      typeof stored.checkForUpdates === 'boolean'
+        ? stored.checkForUpdates
+        : DEFAULT_SETTINGS.checkForUpdates
   };
 }
 
@@ -106,7 +110,9 @@ export function saveSettings(db: DatabaseHandle, patch: Partial<AppSettings>): A
     defaultLimit: patch.defaultLimit ?? current.defaultLimit,
     mongodumpPath: normalizeToolPath(patch.mongodumpPath ?? current.mongodumpPath),
     mongorestorePath: normalizeToolPath(patch.mongorestorePath ?? current.mongorestorePath),
-    mongoshPath: normalizeToolPath(patch.mongoshPath ?? current.mongoshPath)
+    mongoshPath: normalizeToolPath(patch.mongoshPath ?? current.mongoshPath),
+    checkForUpdates:
+      typeof patch.checkForUpdates === 'boolean' ? patch.checkForUpdates : current.checkForUpdates
   };
   const upsert = db.prepare(
     'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
@@ -126,7 +132,8 @@ export function saveSettings(db: DatabaseHandle, patch: Partial<AppSettings>): A
     ['defaultLimit', JSON.stringify(merged.defaultLimit)],
     ['mongodumpPath', JSON.stringify(merged.mongodumpPath)],
     ['mongorestorePath', JSON.stringify(merged.mongorestorePath)],
-    ['mongoshPath', JSON.stringify(merged.mongoshPath)]
+    ['mongoshPath', JSON.stringify(merged.mongoshPath)],
+    ['checkForUpdates', JSON.stringify(merged.checkForUpdates)]
   ]);
   return getSettings(db);
 }

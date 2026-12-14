@@ -130,7 +130,7 @@ const SECTIONS: { id: SectionId; label: string; icon: ReactNode }[] = [
   { id: 'appearance', label: 'Appearance', icon: <ContrastIcon size={16} /> },
   { id: 'keymap', label: 'Keymap', icon: <KeyboardIcon size={16} /> },
   { id: 'database-tools', label: 'Database Tools', icon: <DatabaseBackupIcon size={16} /> },
-  { id: 'advanced', label: 'Advance Settings', icon: <SlidersHorizontalIcon size={16} /> }
+  { id: 'advanced', label: 'Advanced', icon: <SlidersHorizontalIcon size={16} /> }
 ];
 
 function PaneTitle({ children }: { children: ReactNode }) {
@@ -424,6 +424,22 @@ export default function SettingsModal({ open, onClose }: SettingsModalProps) {
                       </p>
                     </div>
                   </div>
+                </div>
+
+                <div>
+                  <PaneTitle>Updates</PaneTitle>
+                  <label className="flex items-center gap-2 text-xs text-label-secondary">
+                    <input
+                      type="checkbox"
+                      checked={form.checkForUpdates}
+                      onChange={(event) => patchForm({ checkForUpdates: event.target.checked })}
+                    />
+                    Check for new versions automatically
+                  </label>
+                  <p className="mt-1 text-caption text-label-tertiary">
+                    Asks GitHub for the latest release at startup and once a day. No other data is
+                    sent. You can always use Check for Updates… in the menu.
+                  </p>
                 </div>
 
                 {error !== null ? <p className="text-xs text-danger">{error}</p> : null}

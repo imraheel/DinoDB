@@ -6,6 +6,7 @@ import type {
   DatabaseTransferOptions,
   DatabaseTransferProgress
 } from './database-transfer';
+import type { UpdateInfo } from './updates';
 import type { AppSettings, ConnectionConfig, ConnectionInput, SchemaField, TabKind } from './types';
 
 export const IPC = {
@@ -40,7 +41,11 @@ export const IPC = {
   transferCancel: 'transfers:cancel',
   transferSnapshot: 'transfers:snapshot',
   transferProgress: 'transfers:progress',
-  menuAction: 'menu:action'
+  menuAction: 'menu:action',
+  updatesGet: 'updates:get',
+  updatesOpen: 'updates:open',
+  updateAvailable: 'updates:available',
+  appReopenWindow: 'app:reopen-window'
 } as const;
 
 export type MenuAction = 'open-preferences' | 'open-connections' | 'new-connection' | 'close-tab';
@@ -278,4 +283,11 @@ export interface MongoExplorerApi {
   getSettings(): Promise<AppSettings>;
   saveSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
   onMenuAction(callback: (action: MenuAction) => void): () => void;
+  /** The newer DinoDB version found by the last update check, if any. */
+  getAvailableUpdate(): Promise<UpdateInfo | null>;
+  /** Opens the release page of the available update (or all releases) in the browser. */
+  openUpdatePage(): Promise<void>;
+  onUpdateAvailable(callback: (update: UpdateInfo) => void): () => void;
+  /** Replaces the calling window with a fresh one, releasing its tabs' processes. */
+  reopenWindow(): Promise<void>;
 }

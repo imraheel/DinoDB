@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useAppDispatch } from '../../context/AppState';
 import { messageOf } from '../../lib/errors';
 import { validateConnection } from '../../../../shared/validate';
+import { parseMongoUri } from '../../../../shared/mongo-uri';
 import type {
   AuthMechanism,
   ColorTag,
@@ -31,6 +32,9 @@ interface FormState {
   authMechanismProperties: string;
   extraOptions: string;
   color?: ColorTag;
+  srv: boolean;
+  tls: boolean;
+  tlsAllowInvalidCertificates: boolean;
 }
 
 type TestState =
@@ -49,7 +53,10 @@ const BLANK_FORM: FormState = {
   authMechanism: '',
   authSource: '',
   authMechanismProperties: '',
-  extraOptions: ''
+  extraOptions: '',
+  srv: false,
+  tls: false,
+  tlsAllowInvalidCertificates: false
 };
 
 const MECHANISM_OPTIONS: { value: AuthMechanism; label: string }[] = [
@@ -62,6 +69,7 @@ const MECHANISM_OPTIONS: { value: AuthMechanism; label: string }[] = [
 ];
 
 const INPUT_CLASS = `${BASE_INPUT_CLASS} w-full`;
+const CHECKBOX_LABEL_CLASS = 'flex items-center gap-2 text-xs text-label-secondary';
 
 function toForm(connection: ConnectionConfig | null): FormState {
   if (connection === null) return BLANK_FORM;
@@ -77,6 +85,9 @@ function toForm(connection: ConnectionConfig | null): FormState {
     authSource: connection.authSource,
     authMechanismProperties: connection.authMechanismProperties,
     extraOptions: connection.extraOptions,
+    srv: connection.srv === true,
+    tls: connection.tls === true,
+    tlsAllowInvalidCertificates: connection.tlsAllowInvalidCertificates === true,
     ...(connection.color !== undefined ? { color: connection.color } : {})
   };
 }
@@ -89,6 +100,8 @@ export default function ConnectionModal({ open, editing, onClose }: ConnectionMo
   // When editing a connection with a saved password, an empty password field
   // means "keep the saved password" until the user clears it explicitly.
   const [keepSavedPassword, setKeepSavedPassword] = useState(false);
+  const [uri, setUri] = useState('');
+  const [uriError, setUriError] = useState<string | null>(null);
   const hasSavedPassword = editing?.hasPassword === true;
 
   useEffect(() => {
@@ -97,7 +110,31 @@ export default function ConnectionModal({ open, editing, onClose }: ConnectionMo
     setKeepSavedPassword(editing?.hasPassword === true);
     setErrors([]);
     setTest({ status: 'idle' });
+    setUri('');
+    setUriError(null);
   }, [open, editing]);
+
+  function applyUri() {
+    let parsed;
+    try {
+      parsed = parseMongoUri(uri);
+    } catch (err) {
+      setUriError(messageOf(err));
+      return;
+    }
+    setUriError(null);
+    setUri('');
+    setTest({ status: 'idle' });
+    // A password in the string replaces the saved one; without one, the user
+    // keeps whatever the password field already says.
+    if (parsed.password !== '') setKeepSavedPassword(false);
+    setForm((previous) => ({
+      ...previous,
+      ...parsed,
+      password: parsed.password !== '' ? parsed.password : previous.password,
+      name: previous.name.trim() !== '' ? previous.name : parsed.host
+    }));
+  }
 
   function toInput(): ConnectionInput {
     if (editing === null) return { ...form };
@@ -159,6 +196,35 @@ export default function ConnectionModal({ open, editing, onClose }: ConnectionMo
         />
         <ModalBody className="space-y-3">
           <div>
+            <label className={LABEL_CLASS} htmlFor="connection-uri">
+              Fill from connection string
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="connection-uri"
+                className={INPUT_CLASS}
+                placeholder="mongodb+srv://user:password@cluster0.example.mongodb.net/"
+                spellCheck={false}
+                autoComplete="off"
+                value={uri}
+                onChange={(event) => {
+                  setUri(event.target.value);
+                  setUriError(null);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    if (uri.trim() !== '') applyUri();
+                  }
+                }}
+              />
+              <Button size="md" onClick={applyUri} disabled={uri.trim() === ''}>
+                Fill
+              </Button>
+            </div>
+            {uriError !== null ? <p className="mt-1 text-xs text-danger">{uriError}</p> : null}
+          </div>
+          <div>
             <label className={LABEL_CLASS} htmlFor="connection-name">
               Name
             </label>
@@ -181,21 +247,31 @@ export default function ConnectionModal({ open, editing, onClose }: ConnectionMo
                 onChange={(event) => update('host', event.target.value)}
               />
             </div>
-            <div className="w-28">
-              <label className={LABEL_CLASS} htmlFor="connection-port">
-                Port
-              </label>
-              <input
-                id="connection-port"
-                type="number"
-                min={1}
-                max={65535}
-                className={INPUT_CLASS}
-                value={form.port}
-                onChange={(event) => update('port', Number(event.target.value))}
-              />
-            </div>
+            {form.srv ? null : (
+              <div className="w-28">
+                <label className={LABEL_CLASS} htmlFor="connection-port">
+                  Port
+                </label>
+                <input
+                  id="connection-port"
+                  type="number"
+                  min={1}
+                  max={65535}
+                  className={INPUT_CLASS}
+                  value={form.port}
+                  onChange={(event) => update('port', Number(event.target.value))}
+                />
+              </div>
+            )}
           </div>
+          <label className={CHECKBOX_LABEL_CLASS}>
+            <input
+              type="checkbox"
+              checked={form.srv}
+              onChange={(event) => update('srv', event.target.checked)}
+            />
+            DNS seed list (mongodb+srv://), used by MongoDB Atlas
+          </label>
           <div>
             <label className={LABEL_CLASS} htmlFor="connection-database">
               Default database
@@ -309,6 +385,32 @@ export default function ConnectionModal({ open, editing, onClose }: ConnectionMo
             </div>
           </div>
 
+          <div className="border-t border-border pt-3">
+            <h3 className="mb-2 text-caption font-semibold uppercase tracking-wide text-label-tertiary">
+              TLS
+            </h3>
+            <div className="space-y-2">
+              <label className={CHECKBOX_LABEL_CLASS}>
+                <input
+                  type="checkbox"
+                  checked={form.srv || form.tls}
+                  disabled={form.srv}
+                  onChange={(event) => update('tls', event.target.checked)}
+                />
+                {form.srv ? 'Use TLS (always on for mongodb+srv)' : 'Use TLS'}
+              </label>
+              <label className={CHECKBOX_LABEL_CLASS}>
+                <input
+                  type="checkbox"
+                  checked={form.tlsAllowInvalidCertificates}
+                  disabled={!form.srv && !form.tls}
+                  onChange={(event) => update('tlsAllowInvalidCertificates', event.target.checked)}
+                />
+                Allow invalid certificates (self-signed servers; not recommended)
+              </label>
+            </div>
+          </div>
+
           <div>
             <label className={LABEL_CLASS} htmlFor="connection-extra-options">
               Extra URI options
@@ -316,7 +418,7 @@ export default function ConnectionModal({ open, editing, onClose }: ConnectionMo
             <input
               id="connection-extra-options"
               className={INPUT_CLASS}
-              placeholder='{"replicaSet":"rs0"}'
+              placeholder='{"replicaSet":"rs0","tlsCAFile":"/path/to/ca.pem"}'
               value={form.extraOptions}
               onChange={(event) => update('extraOptions', event.target.value)}
             />

@@ -1,6 +1,7 @@
 import type { TransferProgress } from '../shared/transfer';
 import type { ShellProgress } from '../shared/shell';
 import type { DatabaseTransferProgress } from '../shared/database-transfer';
+import type { UpdateInfo } from '../shared/updates';
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/ipc';
 import type { MenuAction, MongoExplorerApi, UtilityRequest } from '../shared/ipc';
@@ -32,6 +33,7 @@ const shellProgress = channel<ShellProgress>(IPC.shellProgress);
 const databaseTransferProgress = channel<DatabaseTransferProgress>(IPC.databaseTransferProgress);
 const transferProgress = channel<TransferProgress>(IPC.transferProgress);
 const menuActions = channel<MenuAction>(IPC.menuAction);
+const updateAvailable = channel<UpdateInfo>(IPC.updateAvailable);
 
 const api: MongoExplorerApi = {
   startShell: (tabId, script) => ipcRenderer.invoke(IPC.shellStart, { tabId, script }),
@@ -74,7 +76,11 @@ const api: MongoExplorerApi = {
   onTransferProgress: transferProgress,
   getSettings: () => ipcRenderer.invoke(IPC.settingsGet),
   saveSettings: (patch) => ipcRenderer.invoke(IPC.settingsSave, patch),
-  onMenuAction: menuActions
+  onMenuAction: menuActions,
+  getAvailableUpdate: () => ipcRenderer.invoke(IPC.updatesGet),
+  openUpdatePage: () => ipcRenderer.invoke(IPC.updatesOpen),
+  onUpdateAvailable: updateAvailable,
+  reopenWindow: () => ipcRenderer.invoke(IPC.appReopenWindow)
 };
 
 contextBridge.exposeInMainWorld('api', api);

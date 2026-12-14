@@ -54,6 +54,18 @@ module.exports = {
   asar: true,
   asarUnpack: ['node_modules/better-sqlite3/**/*', 'build/icon.png', 'build/icon.ico'],
   npmRebuild: false,
+  // Turn off ways to run the packaged app as a plain Node.js runtime or load
+  // code from outside app.asar, and verify app.asar against the hash embedded
+  // at build time. resetAdHocDarwinSignature re-signs the unsigned macOS app
+  // ad hoc after the binary changes, which Apple silicon requires to launch.
+  electronFuses: {
+    runAsNode: false,
+    enableNodeOptionsEnvironmentVariable: false,
+    enableNodeCliInspectArguments: false,
+    enableEmbeddedAsarIntegrityValidation: true,
+    onlyLoadAppFromAsar: true,
+    resetAdHocDarwinSignature: true
+  },
   // Downloads and verifies the tools into .cache/mongodb-tools before packaging...
   beforePack: 'scripts/bundle-mongodb-tools.cjs',
   // ...and checks they made it into the packaged app.

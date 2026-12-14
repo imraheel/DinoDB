@@ -1,4 +1,5 @@
 import { useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { connectionAddress } from '../../../../shared/mongo-uri';
 import { useApp } from '../../context/AppState';
 import { emptySession } from '../../context/reducer';
 import { messageOf } from '../../lib/errors';
@@ -287,7 +288,7 @@ export default function ManageConnectionsPopup({
                         </div>
                       </td>
                       <td className="px-2 py-2 text-xs text-label-secondary">
-                        {connection.host}:{connection.port}
+                        {connectionAddress(connection)}
                       </td>
                       <td className="px-2 py-2 text-xs text-label-tertiary">
                         {connection.lastConnectedAt === null

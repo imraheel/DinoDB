@@ -24,6 +24,9 @@ interface ConnectionRow {
   updated_at: number;
   last_connected_at: number | null;
   color: string;
+  srv: number;
+  tls: number;
+  tls_allow_invalid_certificates: number;
 }
 
 function toConnection(row: ConnectionRow): ConnectionConfig {
@@ -42,6 +45,9 @@ function toConnection(row: ConnectionRow): ConnectionConfig {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lastConnectedAt: row.last_connected_at,
+    srv: row.srv === 1,
+    tls: row.tls === 1,
+    tlsAllowInvalidCertificates: row.tls_allow_invalid_certificates === 1,
     ...(isColorTag(row.color) ? { color: row.color } : {})
   };
 }
@@ -117,11 +123,14 @@ export function saveConnection(db: DatabaseHandle, rawInput: ConnectionInput): C
   const authMechanismProperties = encodeSecret(input.authMechanismProperties);
   const extraOptions = encodeSecret(input.extraOptions);
   const color = isColorTag(input.color) ? input.color : '';
+  const srv = input.srv === true ? 1 : 0;
+  const tls = input.tls === true ? 1 : 0;
+  const tlsAllowInvalidCertificates = input.tlsAllowInvalidCertificates === true ? 1 : 0;
   let id = input.id;
   if (id === undefined || id === '') {
     id = randomUUID();
     db.prepare(
-      'INSERT INTO connections (id, name, host, port, default_database, username, password, auth_mechanism, auth_source, auth_mechanism_properties, extra_options, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO connections (id, name, host, port, default_database, username, password, auth_mechanism, auth_source, auth_mechanism_properties, extra_options, color, srv, tls, tls_allow_invalid_certificates, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).run(
       id,
       input.name,
@@ -135,13 +144,16 @@ export function saveConnection(db: DatabaseHandle, rawInput: ConnectionInput): C
       authMechanismProperties,
       extraOptions,
       color,
+      srv,
+      tls,
+      tlsAllowInvalidCertificates,
       now,
       now
     );
   } else {
     const result = db
       .prepare(
-        'UPDATE connections SET name = ?, host = ?, port = ?, default_database = ?, username = ?, password = ?, auth_mechanism = ?, auth_source = ?, auth_mechanism_properties = ?, extra_options = ?, color = ?, updated_at = ? WHERE id = ?'
+        'UPDATE connections SET name = ?, host = ?, port = ?, default_database = ?, username = ?, password = ?, auth_mechanism = ?, auth_source = ?, auth_mechanism_properties = ?, extra_options = ?, color = ?, srv = ?, tls = ?, tls_allow_invalid_certificates = ?, updated_at = ? WHERE id = ?'
       )
       .run(
         input.name,
@@ -155,6 +167,9 @@ export function saveConnection(db: DatabaseHandle, rawInput: ConnectionInput): C
         authMechanismProperties,
         extraOptions,
         color,
+        srv,
+        tls,
+        tlsAllowInvalidCertificates,
         now,
         id
       );
