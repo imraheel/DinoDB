@@ -1,4 +1,4 @@
-import { app, BrowserWindow, nativeTheme } from 'electron';
+import { app, BrowserWindow, dialog, nativeTheme } from 'electron';
 import * as path from 'node:path';
 import type { AppSettings } from '../shared/types';
 
@@ -43,6 +43,32 @@ export function createMainWindow(theme: AppSettings['theme'] = 'system'): Browse
   const win = new BrowserWindow(options);
 
   win.once('ready-to-show', () => win.show());
+
+  // Without this a crashed renderer leaves a blank window with no way back.
+  win.webContents.on('render-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit') return;
+    console.error('DinoDB: window renderer process gone:', details.reason, details.exitCode);
+    if (win.isDestroyed()) return;
+    void dialog
+      .showMessageBox(win, {
+        type: 'error',
+        message: 'DinoDB stopped responding',
+        detail: `The window closed unexpectedly (${details.reason}). Reopen it to keep working; open tabs will be closed.`,
+        buttons: ['Reopen Window', 'Quit'],
+        defaultId: 0,
+        cancelId: 1
+      })
+      .then(({ response }) => {
+        if (response !== 0) {
+          app.quit();
+          return;
+        }
+        // A new window rather than a reload: destroying the old one releases
+        // the background processes of its tabs (see the 'destroyed' hooks).
+        createMainWindow(theme);
+        if (!win.isDestroyed()) win.destroy();
+      });
+  });
 
   if (process.env.ELECTRON_RENDERER_URL) {
     void win.loadURL(process.env.ELECTRON_RENDERER_URL);

@@ -1,6 +1,6 @@
 {
   "name": "dinodb",
-  "version": "0.2.0-beta.1",
+  "version": "1.0.0",
   "private": true,
   "description": "DinoDB — a fast MongoDB client",
   "license": "GPL-3.0-only",

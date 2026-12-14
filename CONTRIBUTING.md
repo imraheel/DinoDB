@@ -10,7 +10,7 @@ For a larger feature or behavior change, open an issue first so the approach can
 
 ## Set up for development
 
-Use Node.js 22 and pnpm 10, matching the [release workflow](./.github/workflows/release.yml). Then run:
+Use Node.js 22 and pnpm 11, matching the [release workflow](./.github/workflows/release.yml). Then run:
 
 ```sh
 git clone https://github.com/imraheel/DinoDB.git

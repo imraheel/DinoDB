@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { connectionAddress } from '../../../shared/mongo-uri';
 import { useApp } from '../context/AppState';
 import { messageOf } from '../lib/errors';
 import type { ConnectionConfig } from '../../../shared/types';
@@ -111,7 +112,7 @@ export default function WelcomeScreen({ onOpenManager, onNewConnection }: Welcom
                     </span>
                   </div>
                   <p className="mt-1 truncate text-xs text-label-secondary">
-                    {connection.host}:{connection.port}
+                    {connectionAddress(connection)}
                   </p>
                   <p className="mt-2 text-caption font-medium text-accent">
                     {isConnecting ? 'Connecting…' : isConnected ? 'Connected' : 'Connect'}

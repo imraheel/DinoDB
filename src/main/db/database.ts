@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { chmodSync, existsSync } from 'node:fs';
+import { chmodSync, existsSync, rmSync } from 'node:fs';
 
 export type DatabaseHandle = Database.Database;
 
@@ -24,15 +24,83 @@ CREATE TABLE IF NOT EXISTS connections (
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 
-export function runMigrations(db: DatabaseHandle): void {
-  db.exec(SCHEMA);
-  const columns = db.prepare<[], { name: string }>('PRAGMA table_info(connections)').all();
-  if (!columns.some((column) => column.name === 'last_connected_at')) {
-    db.exec('ALTER TABLE connections ADD COLUMN last_connected_at INTEGER');
+function hasColumn(db: DatabaseHandle, table: string, column: string): boolean {
+  const columns = db.prepare<[], { name: string }>(`PRAGMA table_info(${table})`).all();
+  return columns.some((info) => info.name === column);
+}
+
+function addColumn(db: DatabaseHandle, table: string, column: string, definition: string): void {
+  if (!hasColumn(db, table, column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   }
-  if (!columns.some((column) => column.name === 'color')) {
-    db.exec("ALTER TABLE connections ADD COLUMN color TEXT NOT NULL DEFAULT ''");
+}
+
+/**
+ * Schema migrations, applied in order. Entry `i` upgrades the database from
+ * `PRAGMA user_version` i to i + 1. Never edit or reorder a released entry:
+ * add a new one at the end.
+ */
+const MIGRATIONS: readonly ((db: DatabaseHandle) => void)[] = [
+  // 1: the schema of every release up to 0.2.0-beta.1. Databases from those
+  // releases have user_version 0 and may lack the later columns.
+  (db) => {
+    db.exec(SCHEMA);
+    addColumn(db, 'connections', 'last_connected_at', 'INTEGER');
+    addColumn(db, 'connections', 'color', "TEXT NOT NULL DEFAULT ''");
+  },
+  // 2: SRV and TLS connection options.
+  (db) => {
+    addColumn(db, 'connections', 'srv', 'INTEGER NOT NULL DEFAULT 0');
+    addColumn(db, 'connections', 'tls', 'INTEGER NOT NULL DEFAULT 0');
+    addColumn(db, 'connections', 'tls_allow_invalid_certificates', 'INTEGER NOT NULL DEFAULT 0');
   }
+];
+
+export const SCHEMA_VERSION = MIGRATIONS.length;
+
+export function schemaVersion(db: DatabaseHandle): number {
+  return db.pragma('user_version', { simple: true }) as number;
+}
+
+function hasUserData(db: DatabaseHandle): boolean {
+  const row = db
+    .prepare<[], { n: number }>(
+      "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'connections'"
+    )
+    .get();
+  return (row?.n ?? 0) > 0;
+}
+
+export interface MigrationOptions {
+  /**
+   * Where to copy the database before upgrading it, given the version it is
+   * upgraded from. Not called for a new, empty database.
+   */
+  backupPath?: (fromVersion: number) => string;
+}
+
+/**
+ * Brings the schema up to SCHEMA_VERSION. Each step runs in a transaction, so
+ * a failed step leaves the database at the previous version. Returns the
+ * version the database was at before.
+ */
+export function runMigrations(db: DatabaseHandle, options: MigrationOptions = {}): number {
+  const from = schemaVersion(db);
+  if (from >= SCHEMA_VERSION) return from;
+  if (options.backupPath !== undefined && (from > 0 || hasUserData(db))) {
+    const target = options.backupPath(from);
+    rmSync(target, { force: true });
+    // VACUUM INTO writes a consistent copy, including pages still in the WAL.
+    db.prepare('VACUUM INTO ?').run(target);
+    restrictPermissions(target);
+  }
+  for (let version = from; version < SCHEMA_VERSION; version += 1) {
+    db.transaction(() => {
+      MIGRATIONS[version](db);
+      db.pragma(`user_version = ${version + 1}`);
+    })();
+  }
+  return from;
 }
 
 /**
@@ -55,9 +123,14 @@ let singleton: DatabaseHandle | null = null;
 export function getDb(file: string): DatabaseHandle {
   if (singleton !== null) return singleton;
   const db = new Database(file);
-  db.pragma('journal_mode = WAL');
-  runMigrations(db);
-  restrictPermissions(file);
+  try {
+    db.pragma('journal_mode = WAL');
+    restrictPermissions(file);
+    runMigrations(db, { backupPath: (from) => `${file}.backup-v${from}` });
+  } catch (error) {
+    db.close();
+    throw error;
+  }
   singleton = db;
   return db;
 }

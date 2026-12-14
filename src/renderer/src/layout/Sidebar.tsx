@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { connectionAddress } from '../../../shared/mongo-uri';
 import { useApp } from '../context/AppState';
 import { openTransfer } from '../lib/transfers';
 import { openDatabaseTransfer } from '../lib/database-transfers';
@@ -678,7 +679,7 @@ export default function Sidebar({
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="min-w-0 flex-1 truncate pl-[32px] text-caption text-label-tertiary">
-                        {connection.host}:{connection.port}
+                        {connectionAddress(connection)}
                       </span>
                       {session.status === 'connected' ? (
                         <Button

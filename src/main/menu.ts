@@ -3,10 +3,23 @@ import {
   app,
   BrowserWindow,
   type BaseWindow,
-  type MenuItemConstructorOptions
+  type MenuItemConstructorOptions,
+  shell
 } from 'electron';
 import { IPC, type MenuAction } from '../shared/ipc';
 import { openAboutWindow } from './about';
+import { ISSUES_URL, RELEASES_URL } from './services/updates';
+
+export interface MenuDeps {
+  /** Help → Check for Updates…: checks now and reports the result in a dialog. */
+  checkForUpdates(): void;
+  /** Help → Show Logs: opens the folder holding main.log. */
+  showLogs(): void;
+}
+
+function openUrl(url: string): void {
+  void shell.openExternal(url);
+}
 
 function sendMenuAction(win: BaseWindow | undefined, action: MenuAction): void {
   if (win instanceof BrowserWindow && !win.isDestroyed()) {
@@ -14,8 +27,17 @@ function sendMenuAction(win: BaseWindow | undefined, action: MenuAction): void {
   }
 }
 
-export function createApplicationMenu(): void {
+export function createApplicationMenu(deps: MenuDeps): void {
   const isMac = process.platform === 'darwin';
+  const preferences: MenuItemConstructorOptions = {
+    label: isMac ? 'Settings…' : 'Preferences…',
+    accelerator: 'CmdOrCtrl+,',
+    click: (_menuItem, browserWindow) => sendMenuAction(browserWindow, 'open-preferences')
+  };
+  const checkForUpdates: MenuItemConstructorOptions = {
+    label: 'Check for Updates…',
+    click: () => deps.checkForUpdates()
+  };
 
   const macAppMenu: MenuItemConstructorOptions[] = [
     {
@@ -25,6 +47,9 @@ export function createApplicationMenu(): void {
           label: 'About DinoDB',
           click: () => openAboutWindow()
         },
+        checkForUpdates,
+        { type: 'separator' },
+        preferences,
         { type: 'separator' },
         { role: 'hide' },
         { role: 'hideOthers' },
@@ -50,11 +75,7 @@ export function createApplicationMenu(): void {
           accelerator: 'CmdOrCtrl+O',
           click: (_menuItem, browserWindow) => sendMenuAction(browserWindow, 'open-connections')
         },
-        {
-          label: 'Preference',
-          accelerator: 'CmdOrCtrl+,',
-          click: (_menuItem, browserWindow) => sendMenuAction(browserWindow, 'open-preferences')
-        },
+        ...(isMac ? [] : [preferences]),
         { type: 'separator' },
         {
           label: 'Close Tab',
@@ -74,8 +95,10 @@ export function createApplicationMenu(): void {
     {
       label: 'View',
       submenu: [
-        { role: 'toggleDevTools' },
-        { type: 'separator' },
+        // Developer tools are for development builds only.
+        ...(app.isPackaged
+          ? []
+          : ([{ role: 'toggleDevTools' }, { type: 'separator' }] as MenuItemConstructorOptions[])),
         { role: 'resetZoom' },
         { role: 'zoomIn' },
         // "CmdOrCtrl+Plus" needs Shift on most layouts; also accept the unshifted "=" key.
@@ -95,9 +118,18 @@ export function createApplicationMenu(): void {
       role: 'help',
       submenu: [
         {
-          label: 'About DinoDB',
-          click: () => openAboutWindow()
-        }
+          label: 'Release Notes',
+          click: () => openUrl(`${RELEASES_URL}/tag/v${app.getVersion()}`)
+        },
+        { label: 'Report an Issue…', click: () => openUrl(`${ISSUES_URL}/new`) },
+        { label: 'Show Logs', click: () => deps.showLogs() },
+        ...(isMac
+          ? []
+          : ([
+              { type: 'separator' },
+              checkForUpdates,
+              { label: 'About DinoDB', click: () => openAboutWindow() }
+            ] as MenuItemConstructorOptions[]))
       ]
     }
   ];

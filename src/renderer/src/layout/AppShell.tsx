@@ -10,6 +10,7 @@ import TabShell from '../views/TabShell';
 import TabWorkspace from '../views/workspace/TabWorkspace';
 import Titlebar from './Titlebar';
 import WelcomeScreen from '../views/WelcomeScreen';
+import UpdateBanner from '../components/app/UpdateBanner';
 import { useApp } from '../context/AppState';
 import { setMonacoAccent, setMonacoTheme } from '../lib/monaco';
 import { applyAppearance } from '../lib/appearance';
@@ -125,6 +126,7 @@ export default function AppShell() {
           onOpenSettings={() => setSettingsOpen(true)}
         />
       ) : null}
+      <UpdateBanner />
       <div className="flex min-h-0 flex-1">
         <Sidebar
           collapsed={sidebarCollapsed}
