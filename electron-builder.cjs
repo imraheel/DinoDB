@@ -53,6 +53,10 @@ module.exports = {
   files: FILES,
   asar: true,
   asarUnpack: ['node_modules/better-sqlite3/**/*', 'build/icon.png', 'build/icon.ico'],
+  // Explicit file names, matching the Lite pattern in electron-builder.lite.cjs:
+  // DinoDB-<version>-<arch>.dmg/.zip and DinoDB-Setup-<version>.exe.
+  artifactName: '${productName}-${version}-${arch}.${ext}',
+  nsis: { artifactName: '${productName}-Setup-${version}.${ext}' },
   npmRebuild: false,
   // Turn off ways to run the packaged app as a plain Node.js runtime or load
   // code from outside app.asar, and verify app.asar against the hash embedded
