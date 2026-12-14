@@ -6,6 +6,37 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
+First stable release. Builds are still not code-signed; see the README for first-launch steps on macOS and Windows.
+
+### Added
+
+- MongoDB Atlas and other DNS seed list connections: a `mongodb+srv://` option in the connection dialog (the Port field is hidden for these)
+- TLS options in the connection dialog: **Use TLS** and **Allow invalid certificates**
+- **Fill from connection string**: paste a `mongodb://` or `mongodb+srv://` string to fill the connection dialog, including credentials, auth options, TLS and extra options (strings with several hosts are not supported yet)
+- Update notifications: DinoDB checks GitHub Releases at startup and once a day and shows a banner when a newer version is available; **Check for Updates…** checks on demand. Automatic checks can be turned off in Preferences → Advanced
+- A log file (`main.log`, rotated at 2 MB) with credentials removed, opened with **Help → Show Logs**
+- Help menu items for Release Notes and Report an Issue
+
+### Changed
+
+- Settings… is in the DinoDB app menu on macOS; the Windows File menu item is now **Preferences…**
+- Preferences "Advance Settings" is renamed **Advanced**
+- Connection lists show SRV connections by host name, without a port
+- The local database now has numbered schema migrations. A copy (`dinodb.db.backup-v<N>`) is saved next to it before each upgrade, and DinoDB explains the problem instead of failing silently if the database cannot be opened
+
+### Security
+
+- Electron fuses turn off `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS` and `--inspect` in release builds, only load the app from `app.asar`, and validate `app.asar` integrity at startup
+- Developer Tools are no longer in the View menu of release builds
+
+### Fixed
+
+- Launching DinoDB again while it is running focuses the existing window instead of starting a second copy against the same local database
+- A crashed window or a rendering error shows a message with a way to reopen the window, instead of a blank screen
+- Uncaught errors in the main process are logged
+
 ## [0.2.0-beta.1] - 2026-11-29
 
 ### Added

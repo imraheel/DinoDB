@@ -17,7 +17,7 @@ Collection tabs run in separate utility processes, so a slow query does not bloc
 
 ## Highlights
 
-- **Connect your way:** Save multiple MongoDB connections with SCRAM, X.509, AWS, GSSAPI, and PLAIN authentication support.
+- **Connect your way:** Save multiple MongoDB connections, including MongoDB Atlas (`mongodb+srv://`) and TLS, with SCRAM, X.509, AWS, GSSAPI, and PLAIN authentication. Paste a connection string to fill in the form.
 - **Query with a familiar editor:** Use a Monaco-powered shell-style editor for reads, writes, aggregation, and explain plans.
 - **Run full shell scripts:** Choose **Open in Shell** from a collection context menu to open a dedicated Mongosh editor and console, with Run/Stop controls and elapsed status.
 - **Explore and edit data:** Browse databases and collections, inspect schema-aware results, and create, update, or delete documents.
@@ -45,9 +45,24 @@ Installers include `mongosh`, `mongodump`, and `mongorestore`, so no separate to
 
 Get DinoDB from [GitHub Releases](https://github.com/imraheel/DinoDB/releases). Choose the macOS `.dmg` or `.zip`, or the Windows `.exe` installer for your system.
 
+### First launch
+
+Release builds are not code-signed yet, so your system asks before opening them the first time:
+
+- **macOS:** if macOS says DinoDB "cannot be opened" or "is damaged", open **System Settings → Privacy & Security** and choose **Open Anyway**. You can also run `xattr -dr com.apple.quarantine /Applications/DinoDB.app` in Terminal.
+- **Windows:** if SmartScreen shows "Windows protected your PC", choose **More info → Run anyway**.
+
+### Updates
+
+DinoDB checks GitHub for a new version at startup and once a day, and shows a banner when one is available. Choose **Check for Updates…** in the DinoDB menu (macOS) or Help menu (Windows) to check now. To update, download the new installer and install it over the current version; your connections and settings are kept. You can turn off automatic checks in **Preferences → Advanced**. The check sends no data besides a standard request to the GitHub API.
+
+### Logs
+
+If something goes wrong, choose **Help → Show Logs** and attach `main.log` to your [issue](https://github.com/imraheel/DinoDB/issues). Passwords and connection-string credentials are removed from the log.
+
 ## Build from source
 
-You need Node.js 22 and pnpm 10. From a terminal:
+You need Node.js 22 and pnpm 11. From a terminal:
 
 ```sh
 git clone https://github.com/imraheel/DinoDB.git
