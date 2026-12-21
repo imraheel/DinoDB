@@ -6,6 +6,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-22
+
 ### Changed
 
 - Release files use the same names as the Lite builds: `DinoDB-<version>-<arch>.dmg`/`.zip` on macOS (now including `x64` for Intel) and `DinoDB-Setup-<version>.exe` on Windows
