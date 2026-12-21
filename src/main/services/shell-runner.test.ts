@@ -95,8 +95,11 @@ it('runs a real child, keeps credentials out of arguments, preserves auth DB and
 });
 
 it('reports script errors, bounds streamed output and cleans on failure', async () => {
+  // One stream only: stdout and stderr are separate pipes with no ordering
+  // between them, so a stdout flood can arrive after a later stderr line and
+  // push it out of the tail (Node writes pipes synchronously on Linux).
   const ctx = await fixture(
-    `for(let i=0;i<2000;i++)console.log('a'.repeat(100)); console.error('script failed'); process.exitCode=2;`
+    `for(let i=0;i<2000;i++)console.error('a'.repeat(100)); console.error('script failed'); process.exitCode=2;`
   );
   await ctx.run();
   expect(ctx.events.at(-1)).toMatchObject({ state: 'failed', exitCode: 2, truncated: true });
