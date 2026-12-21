@@ -10,6 +10,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 
 - Release files use the same names as the Lite builds: `DinoDB-<version>-<arch>.dmg`/`.zip` on macOS (now including `x64` for Intel) and `DinoDB-Setup-<version>.exe` on Windows
 
+### Fixed
+
+- The app icon has the standard margin around it, so it no longer looks larger than other apps in the macOS Dock
+
 ## [1.0.0] - 2026-12-15
 
 First stable release. Builds are still not code-signed; see the README for first-launch steps on macOS and Windows.
