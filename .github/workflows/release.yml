@@ -1,5 +1,11 @@
 name: Release
 
+# Pushing a version tag (v1.0.1) builds DinoDB, full and Lite, for macOS (Apple Silicon and
+# Intel) and Windows. When every build has succeeded, one draft GitHub Release is created with
+# all the files and SHA256SUMS, described by the version's CHANGELOG.md section and a table of
+# the files. Review the draft and publish it: the app's update check only sees published
+# releases. A tag with a "-" (v1.1.0-beta.1) makes a pre-release.
+
 on:
   push:
     tags:
@@ -8,14 +14,32 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  # Packaging only starts if the code type-checks, lints, is formatted and
-  # passes the test suite. It runs on Linux, which starts much sooner than a
-  # macOS runner; nothing in it depends on the host platform.
+  # Packaging only starts if the tag matches the version, the changelog has a section for it,
+  # and the code type-checks, lints, is formatted and passes the test suite. It runs on Linux,
+  # which starts much sooner than a macOS runner; nothing in it depends on the host platform.
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: The tag matches the app version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match the app version $version (package.json)"
+            exit 1
+          fi
+      - name: CHANGELOG.md has a section for it
+        run: |
+          if ! grep -q "^## \[${GITHUB_REF_NAME#v}\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no \"## [${GITHUB_REF_NAME#v}]\" section"
+            exit 1
+          fi
+      # Uses the pnpm version from package.json's "packageManager" field.
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
@@ -27,19 +51,24 @@ jobs:
       - run: pnpm format:check
       - run: pnpm test
 
-  release:
+  build:
     needs: check
     strategy:
+      fail-fast: true
       matrix:
         include:
           - os: macos-latest
+            name: macos
             targets: --mac --x64 --arm64
           - os: windows-latest
+            name: windows
             targets: --win --x64
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v6
-      # Uses the pnpm version from package.json's "packageManager" field.
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v5
         with:
@@ -51,11 +80,80 @@ jobs:
         run: pnpm exec electron-builder ${{ matrix.targets }} --publish never
       - name: Package Lite (without bundled tools)
         run: pnpm exec electron-builder ${{ matrix.targets }} --config electron-builder.lite.cjs --publish never
-      - uses: softprops/action-gh-release@v3
+      - name: Collect the files
+        run: |
+          mkdir -p out
+          shopt -s nullglob
+          for f in dist/*.dmg dist/*.zip dist/*.exe; do cp "$f" out/; done
+          ls -lh out
+      - uses: actions/upload-artifact@v7
         with:
-          files: |
-            dist/*.dmg
-            dist/*.zip
-            dist/*.exe
-          fail_on_unmatched_files: false
-          prerelease: ${{ contains(github.ref_name, 'alpha') || contains(github.ref_name, 'beta') || contains(github.ref_name, 'rc') }}
+          name: release-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # Only when every build succeeded: one draft release with everything.
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: files
+          merge-multiple: true
+      - name: Release notes from CHANGELOG.md
+        run: |
+          # The "## [x.y.z]" section, up to the next "## [" heading (without link lines).
+          awk -v v="${GITHUB_REF_NAME#v}" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on && !/^\[[^]]*\]: / { print }
+          ' CHANGELOG.md | sed '/./,$!d' > notes.md
+          cat notes.md
+      - name: SHA256SUMS and the description
+        run: |
+          shopt -s nullglob
+          (cd files && sha256sum *.dmg *.zip *.exe > ../SHA256SUMS) && mv SHA256SUMS files/
+          mac() {
+            case "$1" in
+              *-arm64.*) echo "Apple Silicon Macs" ;;
+              *) echo "Intel Macs" ;;
+            esac
+          }
+          edition() {
+            case "$1" in
+              *-Lite-*) echo "without the bundled MongoDB tools" ;;
+              *) echo "with mongosh, mongodump and mongorestore" ;;
+            esac
+          }
+          row() { echo "| \`$1\` | $2 |"; }
+          {
+            cat notes.md
+            echo
+            echo "## Files"
+            echo
+            echo "| File | What it is |"
+            echo "|---|---|"
+            for f in files/*.dmg; do row "${f#files/}" "Installer for $(mac "$f"), $(edition "$f")"; done
+            for f in files/*.zip; do row "${f#files/}" "App for $(mac "$f") as a zip, $(edition "$f")"; done
+            for f in files/*.exe; do row "${f#files/}" "Installer for Windows (64-bit), $(edition "$f")"; done
+            row "SHA256SUMS" "Checksums to verify the downloads: \`shasum -a 256 -c SHA256SUMS --ignore-missing\`"
+          } > body.md
+          cat body.md
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          prerelease=()
+          case "$tag" in *-*) prerelease=(--prerelease) ;; esac
+          if gh release view "$tag" >/dev/null 2>&1; then
+            # Re-run: replace the files of the existing release.
+            gh release upload "$tag" files/* --clobber
+          else
+            gh release create "$tag" files/* --draft --verify-tag "${prerelease[@]}" \
+              --title "DinoDB ${tag#v}" --notes-file body.md
+          fi
