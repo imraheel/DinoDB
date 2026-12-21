@@ -10,9 +10,10 @@ permissions:
 
 jobs:
   # Packaging only starts if the code type-checks, lints, is formatted and
-  # passes the test suite.
+  # passes the test suite. It runs on Linux, which starts much sooner than a
+  # macOS runner; nothing in it depends on the host platform.
   check:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v6
