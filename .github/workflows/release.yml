@@ -82,14 +82,15 @@ jobs:
       - name: Collect the files
         shell: bash
         run: |
-          mkdir -p out
+          # Not "out": electron-vite builds the app code there.
+          mkdir -p release-files
           shopt -s nullglob
-          for f in dist/*.dmg dist/*.zip dist/*.exe; do cp "$f" out/; done
-          ls -lh out
+          for f in dist/*.dmg dist/*.zip dist/*.exe; do cp "$f" release-files/; done
+          ls -lh release-files
       - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.name }}
-          path: out/*
+          path: release-files/*
           if-no-files-found: error
           retention-days: 7
 
@@ -150,10 +151,12 @@ jobs:
           tag="$GITHUB_REF_NAME"
           prerelease=()
           case "$tag" in *-*) prerelease=(--prerelease) ;; esac
+          shopt -s nullglob
+          assets=(files/*.dmg files/*.zip files/*.exe files/SHA256SUMS)
           if gh release view "$tag" >/dev/null 2>&1; then
             # Re-run: replace the files of the existing release.
-            gh release upload "$tag" files/* --clobber
+            gh release upload "$tag" "${assets[@]}" --clobber
           else
-            gh release create "$tag" files/* --draft --verify-tag "${prerelease[@]}" \
+            gh release create "$tag" "${assets[@]}" --draft --verify-tag "${prerelease[@]}" \
               --title "DinoDB ${tag#v}" --notes-file body.md
           fi
