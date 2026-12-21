@@ -83,8 +83,14 @@ async function unpack(archive, directory) {
   if (archive.endsWith('.zip') && process.platform !== 'win32') {
     await execute('unzip', ['-q', archive, '-d', directory], { timeout: 120000 });
   } else {
-    // Windows ships bsdtar, which understands zip as well as tar archives.
-    await execute('tar', ['-xf', archive, '-C', directory], { timeout: 120000 });
+    // Windows ships bsdtar, which understands zip as well as tar archives. Call
+    // it by path: in Git Bash, GNU tar comes first on PATH and reads "D:\..."
+    // as a remote host.
+    const tar =
+      process.platform === 'win32'
+        ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
+        : 'tar';
+    await execute(tar, ['-xf', archive, '-C', directory], { timeout: 120000 });
   }
   const roots = (await readdir(directory, { withFileTypes: true })).filter(
     (entry) => entry.isDirectory() && entry.name !== '__MACOSX'

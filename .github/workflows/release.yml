@@ -64,9 +64,6 @@ jobs:
             name: windows
             targets: --win --x64
     runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@v6
       - uses: pnpm/action-setup@v6
@@ -80,7 +77,10 @@ jobs:
         run: pnpm exec electron-builder ${{ matrix.targets }} --publish never
       - name: Package Lite (without bundled tools)
         run: pnpm exec electron-builder ${{ matrix.targets }} --config electron-builder.lite.cjs --publish never
+      # Only this step runs in bash on Windows: packaging stays in PowerShell, where
+      # tar is Windows' bsdtar rather than Git Bash's GNU tar.
       - name: Collect the files
+        shell: bash
         run: |
           mkdir -p out
           shopt -s nullglob
