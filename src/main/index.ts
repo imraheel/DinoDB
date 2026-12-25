@@ -191,7 +191,10 @@ app.whenReady().then(() => {
     quitting = true;
     void Promise.allSettled([databaseTransfers.disposeAll(), shells.disposeAll()]).finally(() => {
       shutdownReady = true;
-      app.quit();
+      // With nothing to clean up this runs before Electron has finished
+      // cancelling the first quit, which would then leave the app running
+      // without a window. Wait for the next turn of the event loop.
+      setImmediate(() => app.quit());
     });
   });
 
