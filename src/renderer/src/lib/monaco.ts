@@ -153,7 +153,7 @@ function init(): void {
         endColumn: position.column
       });
       const inMethodPosition =
-        /(?:^|[^A-Za-z0-9_$])(?:db|getCollection\s*\([^)]*\))(?:\s*\.\s*[A-Za-z_$][\w$]*)*\s*\.\s*[A-Za-z_$\w]*$/.test(
+        /(?:^|[^A-Za-z0-9_$])(?:db|getCollection\s*\([^)]*\))(?:\s*\.\s*[A-Za-z_$][\w$]*)*\s*\.\s*[\w$]*$/.test(
           line
         );
       const beforeCursor = model.getValueInRange({
