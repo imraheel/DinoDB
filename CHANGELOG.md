@@ -6,6 +6,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versio
 
 ## [Unreleased]
 
+### Security
+
+- Updated Electron to 43.10.1, the MongoDB driver to 7.10.1 and DOMPurify (used by the query editor) to 3.5.2, along with several build tools, to fix known vulnerabilities. macOS 12 is still supported
+
 ## [1.0.1] - 2026-12-22
 
 ### Changed

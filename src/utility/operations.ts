@@ -108,9 +108,10 @@ export async function executeRequest(
   switch (request.kind) {
     case 'ping': {
       try {
-        const info = await ctx.client
-          .db('admin')
-          .command({ buildInfo: 1 }, { timeoutMS: Math.min(maxTimeMs, 5000) });
+        // A client-side limit, so a stalled connection cannot hold up the ping.
+        const timeout = AbortSignal.timeout(Math.min(maxTimeMs, 5000));
+        const signal = ctx.signal ? AbortSignal.any([ctx.signal, timeout]) : timeout;
+        const info = await ctx.client.db('admin').command({ buildInfo: 1 }, { signal });
         return { version: typeof info.version === 'string' ? info.version : 'unknown' };
       } catch {
         return { version: 'unknown' };
@@ -327,13 +328,12 @@ export async function executeRequest(
       return { ok: true };
     }
     case 'renameCollection': {
-      await ctx.client.db('admin').command(
-        {
-          renameCollection: `${request.database}.${request.collection}`,
-          to: `${request.database}.${request.newName}`
-        },
-        { timeoutMS: maxTimeMs }
-      );
+      // command() takes maxTimeMS in the command itself, not in its options.
+      await ctx.client.db('admin').command({
+        renameCollection: `${request.database}.${request.collection}`,
+        to: `${request.database}.${request.newName}`,
+        maxTimeMS: maxTimeMs
+      });
       return { ok: true };
     }
     case 'duplicateCollection': {
