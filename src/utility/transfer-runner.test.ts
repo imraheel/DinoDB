@@ -150,7 +150,7 @@ it('rejects output pipelines before issuing an aggregate', async () => {
   expect(await readdir(ctx.dir)).toEqual([]);
 });
 
-it('uses per-iteration cursor timeouts and preserves explicit query options', async () => {
+it('sets no whole-cursor time limit and preserves explicit query options', async () => {
   const ctx = await setup('export');
   ctx.job.source = {
     kind: 'find',
@@ -166,12 +166,11 @@ it('uses per-iteration cursor timeouts and preserves explicit query options', as
     expect.objectContaining({
       skip: 5,
       limit: 2000,
-      timeoutMode: 'iteration',
-      timeoutMS: 30000,
       projection: { name: 1 },
       sort: { name: 1 }
     })
   );
+  expect((ctx.find.mock.calls[0] as unknown[])[1]).not.toHaveProperty('maxTimeMS');
   expect(ctx.events.at(-1)?.status).toBe('completed');
 });
 it('streams aggregate exports without introducing a table limit', async () => {
@@ -184,7 +183,7 @@ it('streams aggregate exports without introducing a table limit', async () => {
     Record<string, unknown>
   ];
   expect(JSON.parse(BSON.EJSON.stringify(actualPipeline, { relaxed: true }))).toEqual(pipeline);
-  expect(options).toMatchObject({ timeoutMode: 'iteration', timeoutMS: 30000 });
+  expect(options).not.toHaveProperty('maxTimeMS');
   expect(ctx.events.at(-1)?.status).toBe('completed');
 });
 it('cleans up after a cursor failure and leaves an existing destination intact', async () => {

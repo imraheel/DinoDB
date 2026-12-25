@@ -2,3 +2,15 @@ allowBuilds:
   better-sqlite3: true
   electron-winstaller: true
   esbuild: true
+
+# Security fixes for transitive dependencies whose parents still pin or allow
+# vulnerable versions. Remove an entry once its parent requires a fixed version.
+overrides:
+  cross-spawn@7: ^7.1.2
+  dompurify@3: ^3.5.2
+  fast-uri@3: ^3.1.9
+  minimatch@9: ^11.0.8
+  minimatch@10: ^11.0.8
+  tar@7: ^8.0.2
+  undici@6: ^6.29.2
+  undici@7: ^7.30.5

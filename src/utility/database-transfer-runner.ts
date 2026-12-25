@@ -145,7 +145,11 @@ export async function runDatabaseTransfer(
     await writeFile(configPath, `uri: ${JSON.stringify(uri)}\n`, { mode: 0o600, flag: 'wx' });
     client = deps.createClient
       ? deps.createClient(uri)
-      : new MongoClient(uri, { serverSelectionTimeoutMS: 10000, connectTimeoutMS: 10000 });
+      : new MongoClient(uri, {
+          serverSelectionTimeoutMS: 10000,
+          connectTimeoutMS: 10000,
+          socketTimeoutMS: 15000
+        });
     await client.connect();
     signal.throwIfAborted();
     const options = job.options;
@@ -175,7 +179,7 @@ export async function runDatabaseTransfer(
           .listDatabases({
             nameOnly: true,
             filter: { name: options.targetDatabase },
-            timeoutMS: 10000
+            maxTimeMS: 10000
           });
         if (existing.databases.length)
           throw new Error(
@@ -197,7 +201,7 @@ export async function runDatabaseTransfer(
           .listDatabases({
             nameOnly: true,
             filter: { name: options.targetDatabase },
-            timeoutMS: 10000
+            maxTimeMS: 10000
           });
         if (existing.databases.length)
           throw new Error(

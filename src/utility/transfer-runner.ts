@@ -83,7 +83,7 @@ export async function runTransfer(
         progress.uncertainBatch = true;
         emit(true);
         try {
-          const result = await collection.insertMany(batch, { ordered: true, timeoutMS: 30000 });
+          const result = await collection.insertMany(batch, { ordered: true, maxTimeMS: 30000 });
           progress.documents += result.insertedCount;
           progress.uncertainBatch = false;
         } catch (error) {
@@ -134,13 +134,11 @@ export async function runTransfer(
           }
         })();
       } else {
-        // AggregateOptions omits timeoutMode from its published types, but its
-        // underlying cursor supports the same per-iteration option as find.
+        // No maxTimeMS: the server counts it across the whole cursor, which would
+        // stop long exports. The client's socketTimeoutMS limits each round trip.
         const cursorOptions = {
           promoteValues: false,
-          promoteLongs: false,
-          timeoutMS: 30000,
-          timeoutMode: 'iteration' as const
+          promoteLongs: false
         };
         if (source.kind === 'aggregate') {
           assertReadOnlyPipeline(source.pipeline);
