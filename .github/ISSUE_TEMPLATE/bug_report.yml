@@ -1,0 +1,106 @@
+name: Bug report
+description: Report a bug or unexpected behavior in DinoDB
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Before submitting:
+        - Check that you are on the [latest release](https://github.com/imraheel/DinoDB/releases/latest).
+        - For **security issues**, do **not** open an issue here. Use the private [Security tab](https://github.com/imraheel/DinoDB/security) instead.
+        - See [Report a Bug](https://github.com/imraheel/DinoDB/blob/main/docs/report-a-bug.md) for where to find the log and what to remove from it.
+
+  - type: input
+    id: version
+    attributes:
+      label: DinoDB version
+      description: Shown in About DinoDB and on the welcome screen
+      placeholder: e.g. 1.0.1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Edition
+      options:
+        - Full (with bundled MongoDB tools)
+        - Lite
+        - Built from source
+        - Not sure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Windows 11 (64-bit)
+        - Windows 10 (64-bit)
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: os_version
+    attributes:
+      label: OS version
+      placeholder: e.g. macOS 15.2, Windows 11 24H2
+    validations:
+      required: false
+
+  - type: input
+    id: mongodb_version
+    attributes:
+      label: MongoDB server
+      description: The server version and where it runs. Test connection in the connection dialog shows the version.
+      placeholder: e.g. 8.0 on Atlas, 7.0 replica set, 6.0 on localhost
+    validations:
+      required: false
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can we reproduce the problem?
+      placeholder: |
+        1. Connect to ...
+        2. Open the collection ...
+        3. Run ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead? Include the exact error message if there is one.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Attach main.log (Help → Show Logs) or screenshots. Remove connection strings, host names, passwords, and private documents first.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: redaction
+    attributes:
+      label: Privacy check
+      options:
+        - label: I removed connection strings, host names, usernames, passwords, and private data from any logs or screenshots.
+          required: true

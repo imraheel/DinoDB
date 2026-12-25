@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/imraheel/DinoDB/security/advisories/new
+    about: Please report security problems privately. Do not open a public issue.
+  - name: User Guide and documentation
+    url: https://github.com/imraheel/DinoDB/blob/main/docs/README.md
+    about: Check the User Guide, Installation Guide, and common fixes first.

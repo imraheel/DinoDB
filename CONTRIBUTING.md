@@ -4,9 +4,11 @@ Thanks for helping improve DinoDB. Bug reports, feature ideas, documentation fix
 
 ## Report a problem or suggest a change
 
-Search [existing issues](https://github.com/imraheel/DinoDB/issues) before opening a new one. For a bug, include your operating system, DinoDB version, steps to reproduce, what you expected, and what happened. Screenshots or error messages help; remove connection strings, passwords, and other private data before posting them.
+Search [existing issues](https://github.com/imraheel/DinoDB/issues) before opening a new one. To report a security problem, don't open an issue: follow [SECURITY.md](./SECURITY.md) instead. For a bug, include your operating system, DinoDB version, steps to reproduce, what you expected, and what happened. Screenshots or error messages help; remove connection strings, passwords, and other private data before posting them. [Report a Bug](./docs/report-a-bug.md) explains where to find the log.
 
 For a larger feature or behavior change, open an issue first so the approach can be discussed before you spend time implementing it.
+
+Everyone taking part is expected to follow the [Code of Conduct](./CODE_OF_CONDUCT.md).
 
 ## Set up for development
 
@@ -31,6 +33,7 @@ You will need a MongoDB server or test connection to exercise connection and que
 | [`src/renderer/`](./src/renderer/) | React interface and public assets                                 |
 | [`src/shared/`](./src/shared/)     | Types and logic shared across processes                           |
 | [`build/`](./build/)               | Application icon and packaging resources                          |
+| [`docs/`](./docs/)                 | User guides and architecture decision records                     |
 
 ## Check your work
 
@@ -44,7 +47,7 @@ pnpm test
 pnpm build
 ```
 
-Add or update tests when behavior changes. Keep documentation and screenshots in sync with changes people will see.
+Add or update tests when behavior changes. Keep documentation and screenshots in sync with changes people will see, and add a line under **Unreleased** in [CHANGELOG.md](./CHANGELOG.md).
 
 ## Open a pull request
 
